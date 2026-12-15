@@ -12,6 +12,7 @@ budget, and is listen-only.
 The drone has one RealSense D415 (no IMU), and only one process can open it. Until now
 flight_recorder opened it only while recording (its ADR 0002). slam_ros is the long-term plan for a
 different rig (ZED X, OKVIS2-X), so this is a separate small component for the hardware on the drone.
+(2026-12-15: slam_ros was retired and renamed `live_slam_map`; this component moved into it.)
 
 ## Decision
 - **One container, always on** (`live-map.service`, `scripts/run.sh`): `realsense2_camera`

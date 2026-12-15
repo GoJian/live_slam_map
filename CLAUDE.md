@@ -1,5 +1,9 @@
 # CLAUDE.md
 
+- Repository `live_slam_map` (2026-12-15: slam_ros renamed, live_map moved in). `docs/archive/` is
+  the old slam_ros plan, for reference only: its Humble / ZED X / OKVIS2-X choices do not apply.
+  Do not rename `x650_live_map`, `/run/live-map/` or the `aeromosaix.live_map*` formats: the
+  console and flight_recorder depend on them.
 - Live map onboard (stage M of `../docs/decisions/0001-command-path-and-onboard-autonomy.md`).
   Conventions: `../docs/CONVENTIONS.md`. Design: `docs/decisions/0001-live-map-onboard.md`.
 - ROS 2 Jazzy, system Python, colcon layout (`src/x650_live_map`). Build with `scripts/build.sh`.
