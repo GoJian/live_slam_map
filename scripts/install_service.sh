@@ -34,6 +34,9 @@ ExecStart=$ROOT/scripts/run.sh
 KillSignal=SIGINT
 KillMode=control-group
 TimeoutStopSec=30
+# ros2 launch exits 1 when interrupted: a stop (console Pause) is then 'inactive', not 'failed'.
+# Restart=always still restarts it after any exit it did not ask for.
+SuccessExitStatus=1
 Restart=always
 RestartSec=5
 Nice=-5
