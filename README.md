@@ -3,13 +3,14 @@
 The drone's live SLAM and 3D map: onboard, in real time, for decisions in flight. AeroSLAM stays
 the post-flight product (the quality map and textured model).
 
-Formerly two repositories: `slam_ros` (a scaffold that was never built; its plan is in
-[docs/archive](docs/archive/README.md)) and `live_map` (merged here 2026-12-15 with its history).
+Formerly two repositories: `slam_ros` (its plan and its simulation-tested PX4 external-vision
+work on branch `m0-m3-foundation-px4-sitl`: [docs/archive](docs/archive/README.md)) and `live_map` (merged here 2026-12-15 with its history).
 The ROS package is still `x650_live_map`, and its files keep their names (`/run/live-map/`,
 `aeromosaix.live_map/1`, `live-map.service`).
 
 Road ahead (from the slam_ros plan): position from visual odometry instead of PX4 alone (M2), giving
-PX4 that position (M3, needs its own decision record and sign-off), and the local map (M4, built).
+PX4 that position (M3; a SITL-tested bridge is on the slam_ros branch; on the drone it needs its
+own decision record and sign-off), and the local map (M4, built).
 
 ## The live map
 
