@@ -1,26 +1,31 @@
-"""Live map onboard (live_map ADR 0001; stage M of workspace record 0001).
+"""Live map onboard (live_map ADR 0001, 0002; stage M of workspace record 0001).
 
-One multithreaded container with intra-process communication holds the RealSense driver,
-cuVSLAM (stereo visual odometry on the IR pair) and nvblox (TSDF/ESDF from depth). A static
-transform gives the camera mount, and a separate status bridge writes a small JSON state file.
+One multithreaded container with intra-process communication holds the RealSense drivers,
+cuVSLAM (stereo visual odometry on one RealSense's IR pair) and nvblox (TSDF/ESDF from every
+mapped depth camera and lidar: config `sensors:`, planned by x650_live_map/sensors.py). Static
+transforms give the sensor mounts. Two small Python nodes run beside it: the status bridge
+(state.json) and the map keeper (the full map on disk, hazards, landing spots, the console's view).
 flight_recorder loads its rosbag2 recorder into the same container while it records.
 
 Nothing here publishes MAVLink or talks to the flight controller.
 
     ros2 launch x650_live_map live_map.launch.py [config:=/path/live_map.yaml]
-        [vslam:=true] [nvblox:=true] [status:=true]
+        [vslam:=true] [nvblox:=true] [status:=true] [keeper:=true]
 """
 import os
+import time
 
 import yaml
 from ament_index_python.packages import get_package_share_directory
 from launch import LaunchDescription
-from launch.actions import DeclareLaunchArgument, OpaqueFunction
+from launch.actions import DeclareLaunchArgument, LogInfo, OpaqueFunction
 from launch.substitutions import LaunchConfiguration
 from launch_ros.actions import ComposableNodeContainer, Node
 from launch_ros.descriptions import ComposableNode
 
-NS = "/camera/camera"   # same namespace and node name as flight_recorder's own launch file
+from x650_live_map import sensors as SN
+
+NS = SN.rs_ns("camera")   # the recorder's camera: same namespace as flight_recorder's own launch file
 
 
 def load_config(path):
@@ -28,67 +33,69 @@ def load_config(path):
         return yaml.safe_load(f)
 
 
-def camera_params(cam):
-    p = {"depth_module.depth_profile": cam["depth_profile"],
-         "rgb_camera.color_profile": cam["color_profile"],
-         "enable_depth": bool(cam["enable_depth"]), "enable_color": bool(cam["enable_color"]),
-         "enable_infra1": bool(cam["enable_infra1"]), "enable_infra2": bool(cam["enable_infra2"]),
-         "depth_module.emitter_enabled": int(cam["emitter_enabled"]),
-         "align_depth.enable": False, "publish_tf": True}
-    if cam.get("serial"):
-        p["serial_no"] = str(cam["serial"])
-    return p
-
-
-def vslam_params(v):
+def vslam_params(v, stereo="camera"):
     p = dict(v)
     p.update({"base_frame": "base_link", "map_frame": "map", "odom_frame": "odom",
               "publish_map_to_odom_tf": True, "publish_odom_to_base_tf": True,
-              "camera_optical_frames": ["camera_infra1_optical_frame", "camera_infra2_optical_frame"]})
+              "camera_optical_frames": [f"{stereo}_infra1_optical_frame", f"{stereo}_infra2_optical_frame"]})
     return p
 
 
-def nvblox_params(n):
+def nvblox_params(n, inputs, final_map=""):
     p = dict(n)
-    p.update({"num_cameras": 1, "use_color": False, "use_depth": True, "use_lidar": False})
+    p.update(inputs)
+    if final_map:
+        p["after_shutdown_map_save_path"] = final_map
     return p
+
+
+def run_id(now=None):
+    return time.strftime("%Y-%m-%d_%H-%M-%S", time.localtime(now))
 
 
 def _nodes(context):
-    cfg = load_config(LaunchConfiguration("config").perform(context))
-    on = {k: LaunchConfiguration(k).perform(context).lower() == "true" for k in ("vslam", "nvblox", "status")}
+    cfg_path = LaunchConfiguration("config").perform(context)
+    cfg = load_config(cfg_path)
+    plan = SN.plan(cfg)
+    on = {k: LaunchConfiguration(k).perform(context).lower() == "true"
+          for k in ("vslam", "nvblox", "status", "keeper")}
+    rid = run_id()
+    prod = cfg.get("product") or {}
+    run_dir = os.path.join(os.path.expanduser(prod.get("root", "~/Flight_Data/maps")), rid)
     intra = [{"use_intra_process_comms": True}]
     nodes = [ComposableNode(package="realsense2_camera", plugin="realsense2_camera::RealSenseNodeFactory",
-                            name="camera", namespace="camera", parameters=[camera_params(cfg["camera"])],
-                            extra_arguments=intra)]
-    if on["vslam"]:
+                            name=s["name"], namespace=s["name"], parameters=[SN.realsense_params(s)],
+                            extra_arguments=intra) for s in plan["realsense"]]
+    odo = plan["odometry"]
+    if on["vslam"] and odo["source"] == "cuvslam":
         nodes.append(ComposableNode(
             package="isaac_ros_visual_slam", plugin="nvidia::isaac_ros::visual_slam::VisualSlamNode",
-            name="visual_slam_node", parameters=[vslam_params(cfg["vslam"])],
-            remappings=[("visual_slam/image_0", f"{NS}/infra1/image_rect_raw"),
-                        ("visual_slam/camera_info_0", f"{NS}/infra1/camera_info"),
-                        ("visual_slam/image_1", f"{NS}/infra2/image_rect_raw"),
-                        ("visual_slam/camera_info_1", f"{NS}/infra2/camera_info")]))
+            name="visual_slam_node", parameters=[vslam_params(cfg["vslam"], odo["stereo"])],
+            remappings=plan["cuvslam_remaps"]))
     if on["nvblox"]:
+        final = os.path.join(run_dir, "nvblox", "final_2d") if on["keeper"] else ""   # 2D occupancy .png/.yaml at stop
         nodes.append(ComposableNode(
             package="nvblox_ros", plugin="nvblox::NvbloxNode", name="nvblox_node",
-            parameters=[nvblox_params(cfg["nvblox"])],
-            remappings=[("camera_0/depth/image", f"{NS}/depth/image_rect_raw"),
-                        ("camera_0/depth/camera_info", f"{NS}/depth/camera_info")]))
-    m = cfg["mount"]
+            parameters=[nvblox_params(cfg["nvblox"], plan["nvblox"]["params"], final)],
+            remappings=plan["nvblox"]["remaps"]))
     actions = [
+        LogInfo(msg=f"live map: sensors {[s['name'] + ':' + s['type'] for s in plan['sensors']]}, "
+                    f"odometry {odo['source']}, product {run_dir if on['keeper'] else 'off'}"),
         ComposableNodeContainer(name=cfg["container"], namespace="", package="rclcpp_components",
                                 executable="component_container_mt", output="screen",
-                                composable_node_descriptions=nodes),
-        Node(package="tf2_ros", executable="static_transform_publisher", name="camera_mount",
-             arguments=["--x", str(m["xyz"][0]), "--y", str(m["xyz"][1]), "--z", str(m["xyz"][2]),
-                        "--roll", str(m["rpy"][0]), "--pitch", str(m["rpy"][1]), "--yaw", str(m["rpy"][2]),
-                        "--frame-id", "base_link", "--child-frame-id", "camera_link"]),
-    ]
+                                composable_node_descriptions=nodes)]
+    for m in plan["mounts"]:
+        actions.append(Node(
+            package="tf2_ros", executable="static_transform_publisher", name=m["name"],
+            arguments=["--x", str(m["xyz"][0]), "--y", str(m["xyz"][1]), "--z", str(m["xyz"][2]),
+                       "--roll", str(m["rpy"][0]), "--pitch", str(m["rpy"][1]), "--yaw", str(m["rpy"][2]),
+                       "--frame-id", "base_link", "--child-frame-id", m["child"]]))
     if on["status"]:
         actions.append(Node(package="x650_live_map", executable="status_bridge", name="live_map_status",
-                            output="screen",
-                            parameters=[{"config": LaunchConfiguration("config").perform(context)}]))
+                            output="screen", parameters=[{"config": cfg_path}]))
+    if on["keeper"]:
+        actions.append(Node(package="x650_live_map", executable="map_keeper", name="live_map_keeper",
+                            output="screen", parameters=[{"config": cfg_path, "run_dir": run_dir}]))
     return actions
 
 
@@ -99,5 +106,6 @@ def generate_launch_description():
         DeclareLaunchArgument("vslam", default_value="true"),
         DeclareLaunchArgument("nvblox", default_value="true"),
         DeclareLaunchArgument("status", default_value="true"),
+        DeclareLaunchArgument("keeper", default_value="true"),
         OpaqueFunction(function=_nodes),
     ])

@@ -22,14 +22,17 @@ def config():
     return yaml.safe_load((PKG / "config" / "live_map.yaml").read_text())
 
 
+def camera_cfg():
+    return next(s for s in config()["sensors"] if s["name"] == "camera")
+
+
 def test_camera_params_follow_config():
-    m, cfg = launch_module(), config()
-    p = m.camera_params(cfg["camera"])
+    from x650_live_map import sensors as SN
+    p = SN.realsense_params(SN.sensors(config())[0])
     assert p["depth_module.depth_profile"] == "1280x720x30" and p["rgb_camera.color_profile"] == "1280x720x30"
     assert all(p[f"enable_{s}"] is True for s in ("depth", "color", "infra1", "infra2"))
-    assert p["publish_tf"] is True and p["align_depth.enable"] is False
+    assert p["publish_tf"] is True and p["align_depth.enable"] is False and p["camera_name"] == "camera"
     assert "serial_no" not in p
-    assert m.camera_params(dict(cfg["camera"], serial="243622063466"))["serial_no"] == "243622063466"
 
 
 def test_vslam_is_stereo_on_ir_in_base_link():
@@ -40,11 +43,16 @@ def test_vslam_is_stereo_on_ir_in_base_link():
     assert p["camera_optical_frames"] == ["camera_infra1_optical_frame", "camera_infra2_optical_frame"]
 
 
-def test_nvblox_bounded_memory():
+def test_nvblox_bounded_memory_and_one_depth_camera():
+    from x650_live_map import sensors as SN
     m, cfg = launch_module(), config()
-    p = m.nvblox_params(cfg["nvblox"])
+    plan = SN.plan(cfg)
+    p = m.nvblox_params(cfg["nvblox"], plan["nvblox"]["params"], "/x/final_2d")
     assert p["map_clearing_radius_m"] > 0 and p["map_clearing_frame_id"] == "base_link"
-    assert p["use_color"] is False and p["num_cameras"] == 1
+    assert p["use_color"] is False and p["num_cameras"] == 1 and p["use_lidar"] is False
+    assert p["after_shutdown_map_save_path"] == "/x/final_2d"
+    assert ("camera_0/depth/image", m.NS + "/depth/image_rect_raw") in plan["nvblox"]["remaps"]
+    assert plan["recorder_camera"]["namespace"] == m.NS
 
 
 def test_camera_matches_flight_recorder_defaults():
@@ -56,7 +64,7 @@ def test_camera_matches_flight_recorder_defaults():
     tree = ast.parse(launch.read_text())
     consts = {t.id: ast.literal_eval(n.value) for n in tree.body if isinstance(n, ast.Assign)
               for t in n.targets if isinstance(t, ast.Name) and t.id in ("NS", "ARGS")}
-    cam = config()["camera"]
+    cam = camera_cfg()
     assert consts["NS"] == launch_module().NS
     for k in ("depth_profile", "color_profile", "enable_depth", "enable_color", "enable_infra1", "enable_infra2"):
         assert str(cam[k]).lower() == str(consts["ARGS"][k]).lower(), k

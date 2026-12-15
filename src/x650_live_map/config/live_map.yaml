@@ -1,28 +1,50 @@
-# Live map configuration (live_map ADR 0001). Read by launch/live_map.launch.py.
-# The camera block must match what flight_recorder records (its ADR 0002 defaults), because the
-# recorder attaches to this camera instead of opening its own while the live map runs.
+# Live map configuration (live_map ADR 0001, 0002). Read by launch/live_map.launch.py.
 
 container: live_map            # flight_recorder attaches its rosbag2 recorder to this container
 
-camera:
-  serial: ""                   # empty = the only RealSense
-  depth_profile: 1280x720x30   # infra1/infra2 use the depth profile
-  color_profile: 1280x720x30
-  enable_depth: true
-  enable_color: true
-  enable_infra1: true
-  enable_infra2: true
-  emitter_enabled: 1           # 1 = IR projector on (as recorded so far). See ADR 0001: cuVSLAM
-                               # tracks the projected dots in the dark; daylight test pending.
+# Any mix of depth cameras and one lidar (x650_live_map/sensors.py): up to 4 depth sensors feed
+# nvblox. The RealSense named `camera` is the one flight_recorder records: keep its block equal to
+# the recorder's profile (test_launch_config.py checks it).
+sensors:
+  - name: camera               # topics /camera/camera/..., frames camera_link, camera_*_optical_frame
+    type: realsense            # D415, driven inside the container
+    serial: ""                 # empty = the only RealSense
+    depth_profile: 1280x720x30 # infra1/infra2 use the depth profile
+    color_profile: 1280x720x30
+    enable_depth: true
+    enable_color: true
+    enable_infra1: true
+    enable_infra2: true
+    emitter_enabled: 1         # 1 = IR projector on (as recorded so far). ADR 0001: cuVSLAM tracks the
+                               # projected dots in the dark; daylight test pending.
+    map: true                  # its depth goes into the map
+    mount:                     # base_link (FLU, at the flight controller) -> camera_link
+      measured: false          # NOT MEASURED YET: the status reports it
+      xyz: [0.0, 0.0, 0.0]     # metres
+      rpy: [0.0, 0.0, 0.0]     # radians
 
-# Where the camera sits on the drone: base_link (FLU, at the flight controller) -> camera_link.
-# NOT MEASURED YET: identity until the mount is measured; the status reports mount_measured.
-mount:
-  measured: false
-  xyz: [0.0, 0.0, 0.0]         # metres
-  rpy: [0.0, 0.0, 0.0]         # radians
+# Examples of other sensors (their drivers run outside the container):
+#  - name: tof_down
+#    type: depth
+#    image: /tof_down/depth/image_raw        # 16UC1 (mm) or 32FC1 (m)
+#    camera_info: /tof_down/depth/camera_info
+#    frame: tof_down_optical_frame           # the frame the driver stamps its images with
+#    mount: {measured: true, xyz: [0.05, 0.0, -0.08], rpy: [0.0, 1.5708, 0.0]}   # or leave out if the driver publishes TF
+#  - name: lidar
+#    type: lidar
+#    points: /lidar/points                   # sensor_msgs/PointCloud2
+#    frame: lidar_link
+#    width: 1024                             # points per ring
+#    height: 64                              # rings
+#    vertical_fov_deg: 45                    # symmetric; or below_deg: 22.5 and above_deg: 22.5
+#    min_range_m: 0.3
+#    mount: {measured: true, xyz: [0.0, 0.0, 0.12], rpy: [0.0, 0.0, 0.0]}
 
-vslam:                         # Isaac ROS cuVSLAM, stereo on the two IR images (the D415 has no IMU)
+odometry:
+  source: cuvslam              # cuvslam: stereo visual odometry on one RealSense's IR pair
+  stereo: camera               # external: `topic:` (nav_msgs/Odometry); its publisher gives odom -> base_link
+
+vslam:                         # Isaac ROS cuVSLAM (the D415 has no IMU)
   tracking_mode: 0             # 0 = multicamera (stereo) visual odometry
   enable_image_denoising: false
   rectified_images: true
@@ -35,11 +57,40 @@ nvblox:
   global_frame: odom
   voxel_size: 0.10             # metres; outdoor flight, not room scanning
   map_clearing_frame_id: base_link
-  map_clearing_radius_m: 60.0  # forget the map beyond this distance: memory stays bounded
+  map_clearing_radius_m: 60.0  # the GPU map forgets beyond this distance: memory stays bounded.
+                               # The full map is kept on disk (product: below).
   clear_map_outside_radius_rate_hz: 1.0
   static_mapper.projective_integrator_max_integration_distance_m: 8.0
+  static_mapper.lidar_projective_integrator_max_integration_distance_m: 40.0
 
 status:
   path: /run/live-map/state.json   # written atomically at rate_hz; read by the console and autonomy
   rate_hz: 2.0
   stale_s: 2.0                     # a stream older than this counts as down
+
+# The map keeper (ADR 0002): keeps the map's surface beyond the GPU's radius, writes the map
+# product to disk, and computes hazards and landing spots from the map. Listen-only.
+keeper:
+  run_dir: /run/live-map           # map.json (hazards, landing, product) and view.bin (the console's 3D view)
+  rate_hz: 1.0
+  view_radius_m: 30.0              # what the console shows around the drone
+  view_voxel_m: 0.20
+  view_max_points: 60000
+  hazard_radius_m: 15.0
+  landing:
+    radius_m: 1.0                  # flat pad radius the X650 needs (frame 0.65 m + margin)
+    search_radius_m: 25.0
+    cell_m: 0.25
+    max_step_m: 0.15               # highest-lowest point inside the pad
+    max_slope_deg: 10.0
+    min_coverage: 0.85             # observed share of the pad
+    clearance_m: 2.0               # no obstacle taller than obstacle_m within this of the pad edge
+    obstacle_m: 0.5
+    count: 5
+
+product:                           # the full map on disk, for better maps afterwards
+  root: ~/Flight_Data/maps         # one folder per run: <root>/<YYYY-MM-DD_HH-MM-SS>/
+  flush_s: 10.0                    # changed surface blocks are written at most this often
+  snapshot_s: 120.0                # nvblox's own map (TSDF, .nvblx) of the area it holds, this often (0 = off);
+                                   # at stop nvblox also writes its 2D occupancy map (nvblox/final_2d.png/.yaml)
+  min_free_gb: 20.0                # stop writing below this much free disk

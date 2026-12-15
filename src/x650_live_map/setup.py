@@ -9,5 +9,7 @@ setup(
                 (f"share/{PKG}/launch", glob("launch/*.py")),
                 (f"share/{PKG}/config", glob("config/*.yaml"))],
     install_requires=["setuptools"], zip_safe=True,
-    entry_points={"console_scripts": [f"status_bridge = {PKG}.status_bridge:main"]},
+    entry_points={"console_scripts": [f"status_bridge = {PKG}.status_bridge:main",
+                                    f"map_keeper = {PKG}.map_keeper:main",
+                                    f"live_map_export = {PKG}.product:export_main"]},
 )

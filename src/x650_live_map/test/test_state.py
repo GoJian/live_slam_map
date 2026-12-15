@@ -41,7 +41,7 @@ def test_healthy_state_is_ok_but_reports_unmeasured_mount():
     st = S.build(now, 1.7e9, cam, v, 1, {"x": 1.0}, 4.5, m, stale_s=2.0, mount_measured=False)
     assert st["ok"] is True
     assert st["vslam"]["state"] == "tracking" and st["vslam"]["pose"] == {"x": 1.0}
-    assert st["problems"] == ["camera mount not measured (map is in the camera's frame)"]
+    assert len(st["problems"]) == 1 and st["problems"][0].startswith("mount not measured: camera")
     assert st["camera"]["depth"]["hz"] == pytest.approx(30, rel=0.1)
     assert st["schema"] == S.SCHEMA
     assert st["container"] is None and st["profile"] is None

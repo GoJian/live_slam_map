@@ -5,7 +5,12 @@
 - ROS 2 Jazzy, system Python, colcon layout (`src/x650_live_map`). Build with `scripts/build.sh`.
 - **Listen-only.** Nothing here sends MAVLink or talks to PX4. Feeding PX4 the pose (external
   vision) needs its own decision record and sign-off.
-- The camera block in `config/live_map.yaml` must stay equal to flight_recorder's recording profile
+- Sensors are a list (ADR 0002): realsense / depth / lidar. nvblox takes at most 4 depth sensors and
+  one lidar. The map product goes to `~/Flight_Data/maps/<run>/`, never into recording sessions.
+- `map.json` (`aeromosaix.live_map.map/1`) and `view.bin` (`LMV1`) are read by the console (and the
+  autonomy): change them compatibly. They describe the map; acting on them (avoidance, landing at a
+  spot, OBSTACLE_DISTANCE to PX4) needs its own decision record and sign-off.
+- The RealSense named `camera` in `config/live_map.yaml` must stay equal to flight_recorder's recording profile
   (`test_launch_config.py` checks it): the recorder attaches to this camera (flight_recorder ADR 0004).
 - `state.json` (`aeromosaix.live_map/1`) is read by flight_recorder, the console and the autonomy;
   change it only compatibly, or with a decision record and the readers updated.

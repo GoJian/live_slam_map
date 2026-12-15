@@ -7,7 +7,11 @@ they read it; they never import rclpy (docs/CONVENTIONS.md). Format "aeromosaix.
      "camera": {"depth": {"hz", "age_s"}, "color": .., "infra1": .., "infra2": ..},
      "vslam": {"state", "hz", "age_s", "pose": {"x", "y", "z", "yaw_deg"} | null, "track_ms"},
      "map": {"hz", "age_s"}, "thermal": {"max_c", "zone"},
-     "container", "profile": {depth_profile, color_profile, enable_*, serial, emitter_enabled}}
+     "container", "profile": {depth_profile, color_profile, enable_*, serial, emitter_enabled, ...},
+     "sensors": {name: {"type", "hz", "age_s"}},          (added by ADR 0002)
+     "keeper": {"age_s"}}                                 (added by ADR 0002; map.json's age)
+
+"camera" is the RealSense named `camera` (the recorder's).
 
 flight_recorder reads "container" and "profile" to attach its recorder to this camera.
 """
@@ -88,7 +92,9 @@ def build(now: float, wall: float, camera: Dict[str, Rate], vslam: Rate, vo_stat
           pose: Optional[dict], track_ms: Optional[float], map_rate: Rate, *,
           stale_s: float, mount_measured: bool, enabled: Iterable[str] = STREAMS,
           thermal: Optional[dict] = None, container: Optional[str] = None,
-          profile: Optional[dict] = None) -> dict:
+          profile: Optional[dict] = None, sensors: Optional[Dict[str, tuple]] = None,
+          unmeasured: Iterable[str] = (), keeper_age: Optional[float] = None,
+          keeper_on: bool = False) -> dict:
     """The state dictionary written to the state file."""
     problems = []
     cam = {}
@@ -108,17 +114,30 @@ def build(now: float, wall: float, camera: Dict[str, Rate], vslam: Rate, vo_stat
     m_age = map_rate.age(now)
     if m_age is None or m_age > max(stale_s, 2.5):   # nvblox publishes its slice at about 5 Hz
         problems.append("map not updating")
-    if not mount_measured:
-        problems.append("camera mount not measured (map is in the camera's frame)")
+    sens = {}
+    for name, (kind, r) in (sensors or {}).items():
+        age = r.age(now)
+        sens[name] = {"type": kind, "hz": _r(r.hz(now), 1), "age_s": _r(age)}
+        if (age is None or age > stale_s) and not (kind == "realsense" and name == "camera"):
+            problems.append(f"sensor {name} down")       # `camera` is reported per stream above
+    if keeper_on and (keeper_age is None or keeper_age > 5.0):
+        problems.append("map keeper not running")
+    unmeasured = list(unmeasured)
+    if not mount_measured and not unmeasured:
+        unmeasured = ["camera"]
+    if unmeasured:
+        problems.append(f"mount not measured: {', '.join(unmeasured)} (the map's up and the hazard "
+                        f"directions assume the sensor sits level, facing forward)")
     return {
         "schema": SCHEMA, "time": round(wall, 3),
-        "ok": not [p for p in problems if not p.startswith("camera mount")],
-        "problems": problems, "mount_measured": mount_measured,
+        "ok": not [p for p in problems if not p.startswith("mount not measured")],
+        "problems": problems, "mount_measured": not unmeasured,
         "camera": cam,
         "vslam": {"state": state, "hz": _r(vslam.hz(now), 1), "age_s": _r(v_age),
                   "pose": pose if state == "tracking" else None, "track_ms": _r(track_ms)},
         "map": {"hz": _r(map_rate.hz(now), 1), "age_s": _r(m_age)},
         "thermal": thermal, "container": container, "profile": profile,
+        "sensors": sens, "keeper": {"age_s": _r(keeper_age)} if keeper_on else None,
     }
 
 

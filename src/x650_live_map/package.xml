@@ -4,7 +4,8 @@
   <name>x650_live_map</name>
   <version>0.1.0</version>
   <description>Onboard live map (stage M of record 0001): RealSense, cuVSLAM and nvblox in one
-    container, plus a listen-only status bridge. Sends nothing to the flight controller.</description>
+    container (any depth cameras / lidar), a listen-only status bridge and map keeper (map product on
+    disk, hazards, landing spots). Sends nothing to the flight controller.</description>
   <maintainer email="GoJian@users.noreply.github.com">AeroMosaix</maintainer>
   <license>Proprietary</license>
   <exec_depend>rclpy</exec_depend>
@@ -17,6 +18,11 @@
   <exec_depend>isaac_ros_visual_slam_interfaces</exec_depend>
   <exec_depend>nvblox_ros</exec_depend>
   <exec_depend>nav_msgs</exec_depend>
+  <exec_depend>sensor_msgs</exec_depend>
+  <exec_depend>nvblox_msgs</exec_depend>
+  <exec_depend>realsense2_camera_msgs</exec_depend>
+  <exec_depend>python3-numpy</exec_depend>
+  <exec_depend>python3-scipy</exec_depend>
   <exec_depend>python3-yaml</exec_depend>
   <test_depend>python3-pytest</test_depend>
   <export><build_type>ament_python</build_type></export>
