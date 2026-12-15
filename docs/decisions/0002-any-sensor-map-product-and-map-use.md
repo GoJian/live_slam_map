@@ -39,7 +39,7 @@ These are never added to recording sessions; that is the recorder's contract.
 
 | file | what | why |
 |---|---|---|
-| `trajectory.csv` | every odometry pose (30 Hz), stamped with the message header | same clock as the recorded camera frames: a recording plus this trajectory can be re-integrated at any voxel size, or used to seed AeroSLAM |
+| `trajectory.csv` | every odometry pose (30 Hz), stamped with the message header | same clock as the recorded camera frames: a recording plus this trajectory can be re-integrated at any voxel size, and AeroSLAM seeds its tracking with it (aeroslam ADR 0006, since 2026-12-15): a contract, change only with that reader |
 | `mesh/blocks.bin` | the surface as nvblox meshed it, by 0.8 m block, append-only, newest wins; changed blocks flushed every 10 s | the whole flight's map, including what the GPU forgot; crash-safe (a torn last record is skipped) |
 | `nvblox/snap_*.nvblx` | nvblox's own TSDF map of the area it holds, every 120 s | re-meshing, re-loading into nvblox |
 | `nvblox/final_2d.png/.yaml` | nvblox's 2D occupancy map at stop (ROS map format) | navigation tools |

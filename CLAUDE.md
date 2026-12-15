@@ -18,5 +18,8 @@
   (`test_launch_config.py` checks it): the recorder attaches to this camera (flight_recorder ADR 0004).
 - `state.json` (`aeromosaix.live_map/1`) is read by flight_recorder, the console and the autonomy;
   change it only compatibly, or with a decision record and the readers updated.
+- The product's `trajectory.csv` and `manifest.json` (`aeromosaix.live_map_product/1`: header stamps,
+  odom → base_link, the sensors' `mount`, `odometry.stereo`) are read by AeroSLAM to seed its tracking
+  (aeroslam ADR 0006, `aeroslam/io/live_trajectory.py`): change them only with that reader updated.
 - Only one process can open the RealSense. Stop `live-map.service` before using the camera otherwise.
 - Installing the service changes the drone's boot behaviour: only with the owner's go-ahead.
