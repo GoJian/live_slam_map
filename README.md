@@ -29,7 +29,8 @@ streams at 30 Hz to both without restarting.
 ```bash
 scripts/build.sh                      # colcon build (ROS 2 Jazzy + ~/ros2_ws overlay)
 scripts/run.sh                        # run in the foreground (Ctrl-C stops it)
-scripts/install_service.sh            # live-map.service at boot (owner's go-ahead) | --status | --remove
+scripts/install_service.sh            # live-map.service at boot (installed 2026-12-15) | --status | --remove
+sudo systemctl stop live-map          # free the camera for a session (starts again at boot)
 cat /run/live-map/state.json /run/live-map/map.json
 ros2 run x650_live_map live_map_export ~/Flight_Data/maps/<run>    # the run's surface as map.ply
 # replay an old native recording (depth + PX4 pose) instead of the camera, in two terminals:

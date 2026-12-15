@@ -64,3 +64,4 @@ product:
   flush_s: 10.0
   snapshot_s: 120.0
   min_free_gb: 20.0
+  activity: {move_m: 0.5, turn_deg: 20.0, hold_s: 60.0}

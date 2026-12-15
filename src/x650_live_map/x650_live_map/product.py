@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import os
 import shutil
 import struct
@@ -206,3 +207,37 @@ def export_main(argv=None) -> int:
 
 if __name__ == "__main__":
     sys.exit(export_main())
+
+
+class Activity:
+    """Is the drone moving? Moved more than move_m or turned more than turn_deg since the last
+    movement, within the last hold_s. The map product starts at the first movement and writes
+    nvblox snapshots only while moving (and once when the drone stops), so a drone powered on all
+    day on the bench adds almost nothing to the disk. A jump faster than max_speed (odometry starting up or
+    resetting: cuVSLAM jumped 5.8 m on a still desk) moves the anchor without counting as motion."""
+
+    def __init__(self, move_m: float = 0.5, turn_deg: float = 20.0, hold_s: float = 60.0,
+                 max_speed: float = 15.0):
+        self.move_m, self.turn = float(move_m), math.radians(float(turn_deg))
+        self.hold_s = float(hold_s)
+        self.anchor = None               # (x, y, z, yaw) at the last movement
+        self.last_motion: Optional[float] = None
+        self.ever = False
+        self.max_speed = float(max_speed)
+        self.prev = None                 # (t, pos) of the last update
+
+    def update(self, t: float, pos, yaw: float) -> bool:
+        jump = self.prev is not None and math.dist(pos, self.prev[1]) > self.max_speed * max(t - self.prev[0], 0.05)
+        self.prev = (t, tuple(pos))
+        if self.anchor is None or jump:
+            self.anchor = (*pos, yaw)
+            return self.active(t)
+        dyaw = abs((yaw - self.anchor[3] + math.pi) % (2 * math.pi) - math.pi)
+        if math.dist(pos, self.anchor[:3]) > self.move_m or dyaw > self.turn:
+            self.anchor = (*pos, yaw)
+            self.last_motion = t
+            self.ever = True
+        return self.active(t)
+
+    def active(self, t: float) -> bool:
+        return self.last_motion is not None and t - self.last_motion <= self.hold_s

@@ -97,3 +97,7 @@ product:                           # the full map on disk, for better maps after
   snapshot_s: 120.0                # nvblox's own map (TSDF, .nvblx) of the area it holds, this often (0 = off);
                                    # at stop nvblox also writes its 2D occupancy map (nvblox/final_2d.png/.yaml)
   min_free_gb: 20.0                # stop writing below this much free disk
+  activity:                        # the run's folder starts at the first movement; snapshots only
+    move_m: 0.5                    # while moving (moved more than move_m or turned more than turn_deg
+    turn_deg: 20.0                 # within hold_s), plus one when the drone stops. Still on the bench:
+    hold_s: 60.0                   # nothing written. A hover counts as still.

@@ -8,7 +8,10 @@
   dropped out of view is kept, in memory and on disk. A moved object may leave a ghost: for
   hazards and landing that errs on the safe side.
 - Logs every odometry message to the product's trajectory.
-- Asks nvblox to save its full map (TSDF) every product.snapshot_s.
+- Asks nvblox to save its full map (TSDF) every product.snapshot_s while the drone moves, and
+  once when it stops (product.Activity). The run's folder is created at the first movement: a
+  drone left on the bench writes nothing. The trajectory is kept at full rate once the folder
+  exists (a hover counts as still, and re-integrating a recording needs every pose).
 - Once a second: hazards, landing spots and the way home from the map (nav.py), written to
   <run_dir>/map.json, and the console's 3D view to <run_dir>/view.bin. Both atomically.
 
@@ -27,7 +30,7 @@ import yaml
 
 from . import mesh_cdr, nav
 from . import sensors as SN
-from .product import Product
+from .product import Activity, Product
 from .state import write_atomic
 
 MAP_SCHEMA = "aeromosaix.live_map.map/1"
@@ -77,16 +80,16 @@ def main(args=None) -> None:
             self.mesh_msgs = 0
             self.compute_ms = None
             self.version = 0
+            self.was_moving = False
             meta = {"sensors": [{k: v for k, v in s.items() if k not in ("map",)} for s in plan["sensors"]],
                     "odometry": plan["odometry"], "voxel_size_m": nb.get("voxel_size"),
                     "gpu_radius_m": self.clear_r, "config": cfg_path, "host": os.uname().nodename}
             self.product = None
-            if run_dir:
-                try:
-                    self.product = Product(Path(run_dir), min_free_gb=float(prod.get("min_free_gb", 20.0)), meta=meta)
-                    self.product.free_ok()
-                except OSError as exc:
-                    self.get_logger().error(f"map product off: cannot write {run_dir}: {exc}")
+            self.product_dir, self.product_meta = (Path(run_dir) if run_dir else None), meta
+            self.min_free_gb = float(prod.get("min_free_gb", 20.0))
+            self.product_error = None
+            self.activity = Activity(**(prod.get("activity") or {}))
+            self.moving = False
             self.flush_s = float(prod.get("flush_s", 10.0))
             self.snapshot_s = float(prod.get("snapshot_s", 300.0))
             self.last_flush = self.last_snapshot = time.monotonic()
@@ -96,7 +99,7 @@ def main(args=None) -> None:
             self.create_subscription(Mesh, "/nvblox_node/mesh", self.on_mesh, rel, raw=True)
             self.create_subscription(Odometry, plan["odometry"]["topic"], self.on_odom, qos_profile_sensor_data)
             self.create_timer(1.0 / float(self.k.get("rate_hz", 1.0)), self.tick)
-            self.get_logger().info(f"map product: {self.product.dir if self.product else 'off'}; "
+            self.get_logger().info(f"map product: {self.product_dir or 'off'} (from the first movement); "
                                    f"status: {self.out / 'map.json'}")
 
         # ---- inputs ---------------------------------------------------------------------------
@@ -139,6 +142,9 @@ def main(args=None) -> None:
             self.yaw = math.atan2(2 * (o.w * o.z + o.x * o.y), 1 - 2 * (o.y * o.y + o.z * o.z))
             t = msg.header.stamp.sec + msg.header.stamp.nanosec * 1e-9
             self.pose_t = time.monotonic()
+            self.moving = self.activity.update(time.monotonic(), self.pos, self.yaw)
+            if self.moving and self.product is None:
+                self.open_product()
             if self.product:
                 self.product.pose(t, self.pos, (o.x, o.y, o.z, o.w))
             if t - self.last_trail >= 1.0:
@@ -172,8 +178,12 @@ def main(args=None) -> None:
             self.compute_ms = round((time.monotonic() - t0) * 1000.0, 1)
             if t0 - self.last_flush >= self.flush_s:
                 self.flush()
-            if self.snapshot_s > 0 and t0 - self.last_snapshot >= self.snapshot_s:
+            moving = self.activity.active(t0)
+            if self.product and self.snapshot_s > 0 and (
+                    (moving and t0 - self.last_snapshot >= self.snapshot_s)
+                    or (not moving and self.was_moving)):              # once when the drone stops
                 self.snapshot()
+            self.was_moving = moving
             pose = None if pos is None else {"x": round(pos[0], 2), "y": round(pos[1], 2), "z": round(pos[2], 2),
                                              "yaw_deg": round(math.degrees(self.yaw), 1)}
             doc = {"schema": MAP_SCHEMA, "time": round(time.time(), 3), "frame": "odom", "pose": pose,
@@ -181,7 +191,8 @@ def main(args=None) -> None:
                    "block_size_m": self.block_size, "mesh_msgs": self.mesh_msgs, "version": self.version,
                    "remembered_blocks": len(self.remembered & self.blocks.keys()),
                    "hazards": haz, "landing": sites, "home": home, "compute_ms": self.compute_ms,
-                   "product": dict(self.product.status(), pending=len(self.pending)) if self.product else None}
+                   "moving": moving,
+                   "product": self.product_status()}
             try:
                 write_atomic(self.out / "map.json", doc)
                 if pos is not None:
@@ -195,11 +206,33 @@ def main(args=None) -> None:
             except OSError as exc:
                 self.get_logger().warning(f"cannot write {self.out}: {exc}", throttle_duration_sec=30.0)
 
+        def open_product(self):
+            if not self.product_dir or self.product_error:
+                return
+            try:
+                self.product = Product(self.product_dir, min_free_gb=self.min_free_gb, meta=self.product_meta)
+                self.product.free_ok()
+                self.last_snapshot = time.monotonic()
+                self.get_logger().info(f"the drone moved: writing the map product to {self.product_dir}")
+            except OSError as exc:
+                self.product_error = f"cannot write {self.product_dir}: {exc}"
+                self.get_logger().error(f"map product off: {self.product_error}")
+
+        def product_status(self):
+            if self.product:
+                return dict(self.product.status(), pending=len(self.pending))
+            if not self.product_dir or self.product_error:
+                return None if not self.product_error else {"dir": str(self.product_dir), "writing": False,
+                                                            "stopped": self.product_error}
+            return {"dir": str(self.product_dir), "writing": False, "stopped": None, "waiting": "motion",
+                    "pending": len(self.pending)}
+
         def flush(self):
             self.last_flush = time.monotonic()
-            if self.product:
-                self.product.blocks(self.pending)
-                self.product.flush()
+            if not self.product:
+                return                       # before the first movement: pending holds every block's latest state
+            self.product.blocks(self.pending)
+            self.product.flush()
             self.pending = {}
 
         def snapshot(self):

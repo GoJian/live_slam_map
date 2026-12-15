@@ -75,7 +75,9 @@ def _nodes(context):
             name="visual_slam_node", parameters=[vslam_params(cfg["vslam"], odo["stereo"])],
             remappings=plan["cuvslam_remaps"]))
     if on["nvblox"]:
-        final = os.path.join(run_dir, "nvblox", "final_2d") if on["keeper"] else ""   # 2D occupancy .png/.yaml at stop
+        # nvblox's 2D occupancy .png/.yaml at stop goes to the run directory (tmpfs), not the map
+        # product: the product's folder exists only once the drone has moved (product.Activity)
+        final = os.path.join((cfg.get("keeper") or {}).get("run_dir", "/run/live-map"), "final_2d") if on["keeper"] else ""
         nodes.append(ComposableNode(
             package="nvblox_ros", plugin="nvblox::NvbloxNode", name="nvblox_node",
             parameters=[nvblox_params(cfg["nvblox"], plan["nvblox"]["params"], final)],

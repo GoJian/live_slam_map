@@ -113,6 +113,24 @@ The native recordings (depth + colour about 7 Hz, no IR) are replayed with PX4's
 session's MAVLink log, through the `depth` sensor and external odometry. Time alignment uses the
 files' last writes, refined by yaw-rate matching. Results: `reports/2026-12-15-replay.md`.
 
+### 7. Running from boot (2026-12-15, the owner's go-ahead)
+
+`live-map.service` starts the live map at boot, so the map exists before take-off with no one
+pressing start. Two changes made that safe for a drone left powered on:
+- **The camera:** `scripts/run.sh` waits while another process holds the RealSense
+  (`scripts/camera_holders.sh`: its USB and video nodes, through sysfs and fuser). That happens when
+  a recording started while the live map was down, so flight_recorder opened the camera itself.
+  Without the wait the service would fail and restart every 5 s until that recording ended. If the
+  live map dies during a flight, the recording's camera part ends (flight_recorder ADR 0004), the
+  camera is free, and the live map is back about 5 s later.
+- **The disk:** the run's folder in `~/Flight_Data/maps` is created at the drone's first movement
+  (`product.Activity`: moved 0.5 m or turned 20°; jumps faster than 15 m/s, such as cuVSLAM starting
+  up, do not count). Snapshots are written only while moving, plus one when the drone stops for
+  60 s (a hover counts as still). The trajectory stays at full rate once the folder exists: about
+  9 MB an hour, and re-integrating a recording needs every pose. nvblox's 2D map at stop goes to
+  `/run/live-map/final_2d.*` (the product's folder may not exist). The console shows "starts when
+  the drone moves".
+
 ## Using the map to fly (not built: each needs its own decision record, SITL tests and sign-off)
 
 Record 0001 already names the map as an input to the RC-loss decision (stage A: "distance and

@@ -33,3 +33,28 @@ def test_stops_writing_when_disk_is_low(tmp_path):
     assert pr.status()["writing"] is False and "GB free" in pr.status()["stopped"]
     pr.pose(1.0, (0, 0, 0), (0, 0, 0, 1))
     assert pr.poses == 0
+
+
+def test_activity_moves_turns_and_holds():
+    from x650_live_map.product import Activity
+    a = Activity(move_m=0.5, turn_deg=20, hold_s=60)
+    assert a.update(0.0, (0, 0, 0), 0.0) is False
+    for t in range(1, 100):                       # bench: drift of a few cm, small yaw wobble
+        assert a.update(float(t), (0.001 * t, 0, 0.002), 0.05 * ((-1) ** t)) is False
+    assert not a.ever
+    assert a.update(100.0, (0.6, 0, 0), 0.0) is True          # moved 0.6 m from the anchor
+    assert a.update(150.0, (0.6, 0, 0), 0.0) is True          # still within hold_s
+    assert a.update(161.0, (0.6, 0, 0), 0.0) is False         # stopped for more than hold_s
+    assert a.update(170.0, (0.6, 0, 0), 3.1) is True          # turned (yaw wraps correctly)
+    assert a.update(175.0, (0.6, 0, 0), -3.1) is True and a.last_motion == 170.0   # -3.1 is 4.8° from 3.1: no new turn
+    assert a.ever
+
+
+def test_activity_ignores_odometry_jumps():
+    from x650_live_map.product import Activity
+    a = Activity(move_m=0.5, turn_deg=20, hold_s=60)
+    a.update(0.0, (0, 0, 0), 0.0)
+    assert a.update(0.033, (5.4, 1.9, -1.0), 0.0) is False     # cuVSLAM start-up jump: not motion
+    for t in range(1, 30):
+        assert a.update(float(t), (5.4, 1.9, -1.0), 0.0) is False
+    assert a.update(31.0, (5.4, 3.0, -1.0), 0.0) is True       # a real 1.1 m move in 1 s
