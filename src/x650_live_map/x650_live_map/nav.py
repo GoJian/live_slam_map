@@ -197,3 +197,55 @@ def read_view(buf: bytes):
     q = np.frombuffer(buf, dtype="<i2", offset=8 + n).reshape(-1, 3)
     return meta, q.astype(np.float32) * meta["scale"] + np.asarray(meta["origin"], dtype=np.float32)
 
+
+
+# ---- what the sensors can see now (the keeper's rule for blocks nvblox drops) -------------------------
+def rot_rpy(r: float, p: float, y: float) -> np.ndarray:
+    cr, sr, cp, sp, cy, sy = math.cos(r), math.sin(r), math.cos(p), math.sin(p), math.cos(y), math.sin(y)
+    return np.array([[cy * cp, cy * sp * sr - sy * cr, cy * sp * cr + sy * sr],
+                     [sy * cp, sy * sp * sr + cy * cr, sy * sp * cr - cy * sr],
+                     [-sp, cp * sr, cp * cr]])
+
+
+def rot_quat(w: float, x: float, y: float, z: float) -> np.ndarray:
+    return np.array([[1 - 2 * (y * y + z * z), 2 * (x * y - w * z), 2 * (x * z + w * y)],
+                     [2 * (x * y + w * z), 1 - 2 * (x * x + z * z), 2 * (y * z - w * x)],
+                     [2 * (x * z - w * y), 2 * (y * z + w * x), 1 - 2 * (x * x + y * y)]])
+
+
+def sensor_views(sensors: List[dict], nvblox_cfg: dict, cone_deg: float = 30.0) -> List[dict]:
+    """For each mapped sensor: its viewing axis in base_link, range and cone (None = all round).
+    Depth sensors look along x of their mount frame, or z when the frame is an optical frame
+    (`forward:` overrides). A sensor without a mount is taken as looking forward from base_link."""
+    depth_r = float(nvblox_cfg.get("static_mapper.projective_integrator_max_integration_distance_m", 7.0))
+    lidar_r = float(nvblox_cfg.get("static_mapper.lidar_projective_integrator_max_integration_distance_m", 10.0))
+    out = []
+    for s in sensors:
+        if not s.get("map", True):
+            continue
+        m = s.get("mount") or {"rpy": [0.0, 0.0, 0.0]}
+        R = rot_rpy(*[float(v) for v in m["rpy"]])
+        if s["type"] == "lidar":
+            out.append({"name": s["name"], "axis": R @ np.array([1.0, 0, 0]), "range": lidar_r, "cone": None})
+            continue
+        fwd = s.get("forward") or ("z" if str(s.get("frame", "")).endswith("optical_frame") else "x")
+        axis = R @ (np.array([0, 0, 1.0]) if fwd == "z" else np.array([1.0, 0, 0]))
+        out.append({"name": s["name"], "axis": axis, "range": depth_r, "cone": math.radians(cone_deg)})
+    return out
+
+
+def in_view(centers: np.ndarray, pos, quat_wxyz, views: List[dict]) -> np.ndarray:
+    """Which points a mapped sensor is looking at now (inside its range and cone)."""
+    c = np.atleast_2d(np.asarray(centers, dtype=np.float64))
+    d = c - np.asarray(pos, dtype=np.float64)
+    dist = np.linalg.norm(d, axis=1)
+    Rb = rot_quat(*quat_wxyz)
+    seen = np.zeros(len(c), bool)
+    for v in views:
+        ok = dist <= v["range"]
+        if v["cone"] is not None:
+            a = Rb @ v["axis"]
+            cosang = (d @ a) / np.maximum(dist, 1e-6)
+            ok &= cosang >= math.cos(v["cone"])
+        seen |= ok
+    return seen

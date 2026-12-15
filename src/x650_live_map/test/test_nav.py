@@ -78,3 +78,24 @@ def test_view_roundtrip_and_limits():
     assert meta["n"] == len(p) <= 5000 and meta["origin"] == [1.0, -3.0, 3.0] and meta["pose"] == {"x": 1.4}
     assert np.all(np.hypot(p[:, 0] - 1.4, p[:, 1] + 2.6) <= 10.01)
     assert np.allclose(p[:, 2], 0, atol=0.006)
+
+
+def test_sensor_views_and_in_view():
+    sens = [{"name": "front", "type": "realsense", "map": True, "frame": "front_link",
+             "mount": {"xyz": [0, 0, 0], "rpy": [0, 0, 0]}},
+            {"name": "down", "type": "depth", "map": True, "frame": "down_optical_frame",
+             "mount": {"xyz": [0, 0, 0], "rpy": [0, 0, 0]}},              # optical: looks along its z (up here)
+            {"name": "off", "type": "depth", "map": False}]
+    v = nav.sensor_views(sens, {"static_mapper.projective_integrator_max_integration_distance_m": 8.0})
+    assert [x["name"] for x in v] == ["front", "down"]
+    assert np.allclose(v[0]["axis"], [1, 0, 0]) and np.allclose(v[1]["axis"], [0, 0, 1])
+    level = (1.0, 0.0, 0.0, 0.0)
+    pts = np.array([[5, 0, 0], [5, 4, 0], [-5, 0, 0], [12, 0, 0], [0, 0, 5]], float)
+    assert nav.in_view(pts, (0, 0, 0), level, v[:1]).tolist() == [True, False, False, False, False]
+    assert nav.in_view(pts, (0, 0, 0), level, v).tolist() == [True, False, False, False, True]
+    yaw180 = (0.0, 0.0, 0.0, 1.0)                                     # turned round: now sees -x
+    assert nav.in_view(pts, (0, 0, 0), yaw180, v[:1]).tolist() == [False, False, True, False, False]
+    lidar = nav.sensor_views([{"name": "l", "type": "lidar", "map": True, "frame": "l",
+                               "mount": {"xyz": [0, 0, 0], "rpy": [0, 0, 0]}}],
+                             {"static_mapper.lidar_projective_integrator_max_integration_distance_m": 40.0})
+    assert nav.in_view(pts, (0, 0, 0), level, lidar).all()

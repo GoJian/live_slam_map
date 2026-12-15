@@ -11,5 +11,6 @@ setup(
     install_requires=["setuptools"], zip_safe=True,
     entry_points={"console_scripts": [f"status_bridge = {PKG}.status_bridge:main",
                                     f"map_keeper = {PKG}.map_keeper:main",
-                                    f"live_map_export = {PKG}.product:export_main"]},
+                                    f"live_map_export = {PKG}.product:export_main",
+                                    f"live_map_replay = {PKG}.replay:main"]},
 )

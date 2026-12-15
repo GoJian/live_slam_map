@@ -1,0 +1,66 @@
+# Replay of a native recording (depth + colour ~7 Hz, no IR) with PX4's pose: live_map_replay.
+# Same as live_map.yaml except the sensors and odometry. Test only (live_map ADR 0002).
+#   ros2 launch x650_live_map live_map.launch.py config:=$(ros2 pkg prefix x650_live_map)/share/x650_live_map/config/replay_native.yaml
+#   ros2 run x650_live_map live_map_replay ~/Flight_Data/sessions/2026-11-10_112154
+container: live_map
+sensors:
+- name: replay
+  type: depth
+  image: /replay/depth/image
+  camera_info: /replay/depth/camera_info
+  frame: replay_link
+  mount:
+    measured: false
+    xyz:
+    - 0.1
+    - 0.0
+    - 0.0
+    rpy:   # 2026-11-10 mount, estimated from the flight's ground planes (roll 9, pitch -4 deg)
+    - 0.157
+    - -0.07
+    - 0.0
+odometry:
+  source: external
+  topic: /replay/odom
+vslam:
+  tracking_mode: 0
+  enable_image_denoising: false
+  rectified_images: true
+  image_jitter_threshold_ms: 40.0
+  enable_slam_visualization: false
+  enable_landmarks_view: false
+  enable_observations_view: false
+nvblox:
+  global_frame: odom
+  voxel_size: 0.1
+  map_clearing_frame_id: base_link
+  map_clearing_radius_m: 60.0
+  clear_map_outside_radius_rate_hz: 1.0
+  static_mapper.projective_integrator_max_integration_distance_m: 10.0  # D415 depth is noise beyond ~10 m
+  static_mapper.lidar_projective_integrator_max_integration_distance_m: 40.0
+status:
+  path: /run/live-map/state.json
+  rate_hz: 2.0
+  stale_s: 2.0
+keeper:
+  run_dir: /run/live-map
+  rate_hz: 1.0
+  view_radius_m: 30.0
+  view_voxel_m: 0.2
+  view_max_points: 60000
+  hazard_radius_m: 15.0
+  landing:
+    radius_m: 1.0
+    search_radius_m: 25.0
+    cell_m: 0.25
+    max_step_m: 0.15
+    max_slope_deg: 10.0
+    min_coverage: 0.85
+    clearance_m: 2.0
+    obstacle_m: 0.5
+    count: 5
+product:
+  root: ~/Flight_Data/maps
+  flush_s: 10.0
+  snapshot_s: 120.0
+  min_free_gb: 20.0

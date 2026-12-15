@@ -18,7 +18,9 @@ import time
 import yaml
 from ament_index_python.packages import get_package_share_directory
 from launch import LaunchDescription
-from launch.actions import DeclareLaunchArgument, LogInfo, OpaqueFunction
+from launch.actions import DeclareLaunchArgument, EmitEvent, LogInfo, OpaqueFunction, RegisterEventHandler
+from launch.event_handlers import OnProcessExit
+from launch.events import Shutdown
 from launch.substitutions import LaunchConfiguration
 from launch_ros.actions import ComposableNodeContainer, Node
 from launch_ros.descriptions import ComposableNode
@@ -78,12 +80,16 @@ def _nodes(context):
             package="nvblox_ros", plugin="nvblox::NvbloxNode", name="nvblox_node",
             parameters=[nvblox_params(cfg["nvblox"], plan["nvblox"]["params"], final)],
             remappings=plan["nvblox"]["remaps"]))
+    container = ComposableNodeContainer(name=cfg["container"], namespace="", package="rclcpp_components",
+                                        executable="component_container_mt", output="screen",
+                                        composable_node_descriptions=nodes)
     actions = [
         LogInfo(msg=f"live map: sensors {[s['name'] + ':' + s['type'] for s in plan['sensors']]}, "
                     f"odometry {odo['source']}, product {run_dir if on['keeper'] else 'off'}"),
-        ComposableNodeContainer(name=cfg["container"], namespace="", package="rclcpp_components",
-                                executable="component_container_mt", output="screen",
-                                composable_node_descriptions=nodes)]
+        container,
+        # the container dying ends the whole launch, so live-map.service (Restart=always) restarts it
+        RegisterEventHandler(OnProcessExit(target_action=container, on_exit=[
+            LogInfo(msg="live map: the container exited; stopping"), EmitEvent(event=Shutdown(reason="container exited"))]))]
     for m in plan["mounts"]:
         actions.append(Node(
             package="tf2_ros", executable="static_transform_publisher", name=m["name"],

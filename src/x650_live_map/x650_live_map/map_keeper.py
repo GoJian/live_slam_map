@@ -1,8 +1,12 @@
 """Map keeper (live_map ADR 0002): listen-only.
 
-- Keeps nvblox's surface (the mesh, incremental by 0.8 m blocks) in memory for the area nvblox
-  keeps on the GPU, and appends every change to the run's map product on disk (product.py), so
-  what the GPU map forgets beyond its radius stays on disk.
+- Keeps nvblox's surface (the mesh, incremental by 0.8 m blocks) in memory within nvblox's radius,
+  and appends every change to the run's map product on disk (product.py).
+- nvblox forgets what it does not see for a while (TSDF decay: that is how it frees the GPU
+  memory its free space takes). The keeper remembers: when nvblox drops a block, the keeper drops
+  it too only if a mapped sensor is looking at that place now (the space was seen empty); a block
+  dropped out of view is kept, in memory and on disk. A moved object may leave a ghost: for
+  hazards and landing that errs on the safe side.
 - Logs every odometry message to the product's trajectory.
 - Asks nvblox to save its full map (TSDF) every product.snapshot_s.
 - Once a second: hazards, landing spots and the way home from the map (nav.py), written to
@@ -59,6 +63,9 @@ def main(args=None) -> None:
             self.out.mkdir(parents=True, exist_ok=True)
             nb = cfg.get("nvblox") or {}
             self.clear_r = float(nb.get("map_clearing_radius_m", 60.0))
+            self.views = nav.sensor_views(plan["sensors"], nb)
+            self.quat = None
+            self.remembered = set()          # blocks nvblox forgot out of view that the keeper still holds
             self.blocks = {}                 # (ix,iy,iz) -> vertices (k,3) float32, odom frame
             self.pending = {}                # changed since the last flush: idx -> (stamp, v|None, t|None)
             self.block_size = 0.8
@@ -108,13 +115,19 @@ def main(args=None) -> None:
                 idx = tuple(int(v) for v in m.indices[i])
                 v = m.vertices[i]
                 if len(v) == 0:
-                    self.blocks.pop(idx, None)
-                    if self.pos is not None:
-                        c = (np.asarray(idx) + 0.5) * self.block_size
-                        if math.hypot(c[0] - self.pos[0], c[1] - self.pos[1]) >= evict_r:
-                            continue         # forgotten by the GPU map, not gone: keep it on disk
-                    self.pending[idx] = (m.stamp, None, None)
+                    if idx not in self.blocks:
+                        continue
+                    c = (np.asarray(idx) + 0.5) * self.block_size
+                    if self.pos is not None and math.hypot(c[0] - self.pos[0], c[1] - self.pos[1]) >= evict_r:
+                        self.blocks.pop(idx, None)       # beyond the radius: memory only, stays on disk
+                    elif self.pos is not None and self.quat is not None and \
+                            nav.in_view(c, self.pos, self.quat, self.views)[0]:
+                        self.blocks.pop(idx, None)       # seen empty now: really gone
+                        self.pending[idx] = (m.stamp, None, None)
+                    else:
+                        self.remembered.add(idx)         # decayed out of view: remember it
                 else:
+                    self.remembered.discard(idx)
                     self.blocks[idx] = v
                     self.pending[idx] = (m.stamp, v, m.triangles[i])
             self.points_dirty = True
@@ -122,6 +135,7 @@ def main(args=None) -> None:
         def on_odom(self, msg):
             p, o = msg.pose.pose.position, msg.pose.pose.orientation
             self.pos = (p.x, p.y, p.z)
+            self.quat = (o.w, o.x, o.y, o.z)
             self.yaw = math.atan2(2 * (o.w * o.z + o.x * o.y), 1 - 2 * (o.y * o.y + o.z * o.z))
             t = msg.header.stamp.sec + msg.header.stamp.nanosec * 1e-9
             self.pose_t = time.monotonic()
@@ -134,6 +148,13 @@ def main(args=None) -> None:
         # ---- outputs --------------------------------------------------------------------------
         def tick(self):
             t0 = time.monotonic()
+            if self.pos is not None and self.blocks:          # keep memory to the GPU map's radius
+                far = [i for i in self.blocks
+                       if math.hypot((i[0] + 0.5) * self.block_size - self.pos[0],
+                                     (i[1] + 0.5) * self.block_size - self.pos[1]) > self.clear_r + 2 * self.block_size]
+                for i in far:
+                    del self.blocks[i]
+                self.points_dirty |= bool(far)
             if self.points_dirty:
                 self.points = (np.concatenate(list(self.blocks.values())) if self.blocks
                                else np.zeros((0, 3), np.float32))
@@ -158,6 +179,7 @@ def main(args=None) -> None:
             doc = {"schema": MAP_SCHEMA, "time": round(time.time(), 3), "frame": "odom", "pose": pose,
                    "pose_fresh": fresh, "blocks": len(self.blocks), "points": int(len(self.points)),
                    "block_size_m": self.block_size, "mesh_msgs": self.mesh_msgs, "version": self.version,
+                   "remembered_blocks": len(self.remembered & self.blocks.keys()),
                    "hazards": haz, "landing": sites, "home": home, "compute_ms": self.compute_ms,
                    "product": dict(self.product.status(), pending=len(self.pending)) if self.product else None}
             try:

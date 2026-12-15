@@ -18,6 +18,9 @@ scripts/run.sh                        # run in the foreground (Ctrl-C stops it)
 scripts/install_service.sh            # live-map.service at boot (owner's go-ahead) | --status | --remove
 cat /run/live-map/state.json /run/live-map/map.json
 ros2 run x650_live_map live_map_export ~/Flight_Data/maps/<run>    # the run's surface as map.ply
+# replay an old native recording (depth + PX4 pose) instead of the camera, in two terminals:
+ros2 launch x650_live_map live_map.launch.py config:=install/x650_live_map/share/x650_live_map/config/replay_native.yaml
+ros2 run x650_live_map live_map_replay ~/Flight_Data/sessions/2026-11-10_112154
 ```
 Tests (system Python, ROS sourced): `. install/setup.bash && python3 -m pytest -q src/x650_live_map/test`
 
@@ -32,6 +35,7 @@ Tests (system Python, ROS sourced): `. install/setup.bash && python3 -m pytest -
 | `x650_live_map/nav.py` | hazards, landing spots, path clearance, the 3D view (numpy/scipy; unit-tested) |
 | `x650_live_map/product.py` | the map product's files, `live_map_export` |
 | `x650_live_map/mesh_cdr.py` | nvblox mesh messages straight into numpy |
+| `x650_live_map/replay.py` | `live_map_replay`: a native recording's depth + PX4's pose from its MAVLink log |
 | `x650_live_map/state.py` | state file format `aeromosaix.live_map/1` (no ROS imports; unit-tested) |
 | `scripts/run.sh` | device info via flight_recorder's helper (`device.json`, depth scale), then `ros2 launch` |
 
@@ -42,6 +46,7 @@ Topics: `/visual_slam/tracking/odometry`, `/visual_slam/status`, `/nvblox_node/s
 Built and measured on the drone 2026-12-15 ([report](reports/2026-12-15-budget.md)): with the recorder
 attached, 3.9 of 8 CPU cores, GPU 11 %, 9.9 W, 67.6 °C steady, every stream recorded at 29.8 Hz.
 ADR 0002 (2026-12-15): any sensor, map product, console view, hazards and landing spots; tested on
-the desk (still camera) and on a synthetic scene.
+the desk (still camera), a synthetic scene, and a replay of the 2026-11-10 flight
+([report](reports/2026-12-15-replay.md)).
 Open: a moving daylight test (cuVSLAM, the emitter question, product size, landing/hazard results on
 real ground), mount measurement, the owner's approval before the service is installed.

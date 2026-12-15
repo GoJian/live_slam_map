@@ -60,6 +60,9 @@ nvblox:
   map_clearing_radius_m: 60.0  # the GPU map forgets beyond this distance: memory stays bounded.
                                # The full map is kept on disk (product: below).
   clear_map_outside_radius_rate_hz: 1.0
+  # TSDF decay stays at nvblox's default (0.95 at 5 Hz): it frees the free-space blocks the GPU map
+  # allocates in view (without it a 5-minute flight ran the GPU out of memory, ADR 0002). The map
+  # keeper remembers surfaces nvblox forgets out of view.
   static_mapper.projective_integrator_max_integration_distance_m: 8.0
   static_mapper.lidar_projective_integrator_max_integration_distance_m: 40.0
 

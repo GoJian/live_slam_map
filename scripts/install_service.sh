@@ -34,7 +34,7 @@ ExecStart=$ROOT/scripts/run.sh
 KillSignal=SIGINT
 KillMode=control-group
 TimeoutStopSec=30
-Restart=on-failure
+Restart=always
 RestartSec=5
 Nice=-5
 

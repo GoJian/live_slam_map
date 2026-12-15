@@ -1,7 +1,7 @@
 # ADR 0002: Any depth sensor, the map kept on disk, the map in the console, and what the map tells the autonomy
 
 Status: **built and tested 2026-12-15** (unit tests; on the drone with the D415, still on a desk;
-synthetic scene in the console). Listen-only like ADR 0001. Acting on the map is not part of this
+synthetic scene in the console; replay of the 2026-11-10 flight, `reports/2026-12-15-replay.md`). Listen-only like ADR 0001. Acting on the map is not part of this
 record (see "Using the map to fly").
 
 ## Context
@@ -95,6 +95,23 @@ runs, the console's Preview does not start its own camera; it shows the live map
 These describe the map; nothing decides or commands. "Up" is only right once the mounts are measured
 and cuVSLAM started with the drone level. Unseen space is not counted as an obstacle: the coverage
 figures say how much was seen.
+
+### 5. Remembering beyond what nvblox keeps (changed after the replay test)
+
+nvblox's TSDF decay stays at its default: it is how nvblox frees the free-space blocks it allocates
+in view (with decay off, a 5-minute replay ran the GPU out of memory). Remembering is the map
+keeper's job:
+- When nvblox drops a surface block that no mapped sensor is looking at (range and a 30° cone per
+  depth sensor; all round for a lidar), the keeper keeps it in memory, and on disk.
+- When a sensor is looking at that place, the removal is real (the space was seen empty).
+
+Ghosts of moved objects may stay, which is the safe side for hazards and landing.
+
+### 6. Replay of old flights (`live_map_replay`, `config/replay_native.yaml`)
+
+The native recordings (depth + colour about 7 Hz, no IR) are replayed with PX4's pose from the
+session's MAVLink log, through the `depth` sensor and external odometry. Time alignment uses the
+files' last writes, refined by yaw-rate matching. Results: `reports/2026-12-15-replay.md`.
 
 ## Using the map to fly (not built: each needs its own decision record, SITL tests and sign-off)
 
