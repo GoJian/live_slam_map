@@ -1,0 +1,13 @@
+# CLAUDE.md
+
+- Live map onboard (stage M of `../docs/decisions/0001-command-path-and-onboard-autonomy.md`).
+  Conventions: `../docs/CONVENTIONS.md`. Design: `docs/decisions/0001-live-map-onboard.md`.
+- ROS 2 Jazzy, system Python, colcon layout (`src/x650_live_map`). Build with `scripts/build.sh`.
+- **Listen-only.** Nothing here sends MAVLink or talks to PX4. Feeding PX4 the pose (external
+  vision) needs its own decision record and sign-off.
+- The camera block in `config/live_map.yaml` must stay equal to flight_recorder's recording profile
+  (`test_launch_config.py` checks it): the recorder attaches to this camera (flight_recorder ADR 0004).
+- `state.json` (`aeromosaix.live_map/1`) is read by flight_recorder, the console and the autonomy;
+  change it only compatibly, or with a decision record and the readers updated.
+- Only one process can open the RealSense. Stop `live-map.service` before using the camera otherwise.
+- Installing the service changes the drone's boot behaviour: only with the owner's go-ahead.

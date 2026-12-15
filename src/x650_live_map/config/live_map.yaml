@@ -1,0 +1,45 @@
+# Live map configuration (live_map ADR 0001). Read by launch/live_map.launch.py.
+# The camera block must match what flight_recorder records (its ADR 0002 defaults), because the
+# recorder attaches to this camera instead of opening its own while the live map runs.
+
+container: live_map            # flight_recorder attaches its rosbag2 recorder to this container
+
+camera:
+  serial: ""                   # empty = the only RealSense
+  depth_profile: 1280x720x30   # infra1/infra2 use the depth profile
+  color_profile: 1280x720x30
+  enable_depth: true
+  enable_color: true
+  enable_infra1: true
+  enable_infra2: true
+  emitter_enabled: 1           # 1 = IR projector on (as recorded so far). See ADR 0001: cuVSLAM
+                               # tracks the projected dots in the dark; daylight test pending.
+
+# Where the camera sits on the drone: base_link (FLU, at the flight controller) -> camera_link.
+# NOT MEASURED YET: identity until the mount is measured; the status reports mount_measured.
+mount:
+  measured: false
+  xyz: [0.0, 0.0, 0.0]         # metres
+  rpy: [0.0, 0.0, 0.0]         # radians
+
+vslam:                         # Isaac ROS cuVSLAM, stereo on the two IR images (the D415 has no IMU)
+  tracking_mode: 0             # 0 = multicamera (stereo) visual odometry
+  enable_image_denoising: false
+  rectified_images: true
+  image_jitter_threshold_ms: 40.0
+  enable_slam_visualization: false
+  enable_landmarks_view: false
+  enable_observations_view: false
+
+nvblox:
+  global_frame: odom
+  voxel_size: 0.10             # metres; outdoor flight, not room scanning
+  map_clearing_frame_id: base_link
+  map_clearing_radius_m: 60.0  # forget the map beyond this distance: memory stays bounded
+  clear_map_outside_radius_rate_hz: 1.0
+  static_mapper.projective_integrator_max_integration_distance_m: 8.0
+
+status:
+  path: /run/live-map/state.json   # written atomically at rate_hz; read by the console and autonomy
+  rate_hz: 2.0
+  stale_s: 2.0                     # a stream older than this counts as down
