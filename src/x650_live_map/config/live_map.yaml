@@ -23,6 +23,23 @@ sensors:
       xyz: [0.0, 0.0, 0.0]     # metres
       rpy: [0.0, 0.0, 0.0]     # radians
 
+  - name: camera_rear          # topics /camera_rear/camera_rear/..., frames camera_rear_link, ...
+    type: realsense            # rear camera: the D415 stands in (2026-12-22) until the rear D436 comes
+    serial: "243622063466"     # the D415 (the rear D436: change the serial and the profiles below)
+    depth_profile: 848x480x15  # light: depth only at 15 Hz, no IR pair (no odometry). Depth and colour at 30 Hz
+    color_profile: 848x480x15  # dropped the front camera's depth to 18-24 Hz (USB, 2026-12-22)
+    enable_depth: true
+    enable_color: false
+    enable_infra1: false
+    enable_infra2: false
+    emitter_enabled: 1
+    map: false                 # NOT MOUNTED YET: its depth stays out of the map until it is on the drone
+                               # and its mount is measured; then map: true
+    mount:                     # base_link -> camera_rear_link: facing back (yaw 180 deg), position unmeasured
+      measured: false
+      xyz: [0.0, 0.0, 0.0]
+      rpy: [0.0, 0.0, 3.14159]
+
 # Examples of other sensors (their drivers run outside the container):
 #  - name: tof_down
 #    type: depth

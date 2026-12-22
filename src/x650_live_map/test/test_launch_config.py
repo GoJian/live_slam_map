@@ -70,3 +70,20 @@ def test_camera_matches_flight_recorder_defaults():
     assert consts["NS"] == launch_module().NS
     for k in ("depth_profile", "color_profile", "enable_depth", "enable_color", "enable_infra1", "enable_infra2"):
         assert str(cam[k]).lower() == str(consts["ARGS"][k]).lower(), k
+
+
+def test_rear_camera_streams_but_stays_out_of_the_map():
+    """The rear RealSense (D415 stand-in, 2026-12-22) is driven and reported, but not mapped until it
+    is mounted and measured; the front `camera` stays the recorder's and cuVSLAM's."""
+    from x650_live_map import sensors as SN
+    cfg = config()
+    sens = SN.sensors(cfg)
+    rear = next(s for s in sens if s["name"] == "camera_rear")
+    assert rear["type"] == "realsense" and rear["map"] is False and rear["serial"] == "243622063466"
+    assert not rear["enable_infra1"] and not rear["enable_infra2"]
+    p = SN.realsense_params(rear)
+    assert p["depth_module.infra_profile"] == p["depth_module.depth_profile"] == "848x480x15"
+    plan = SN.plan(cfg)
+    assert [s["name"] for s in plan["realsense"]] == ["camera", "camera_rear"]
+    assert plan["nvblox"]["params"]["num_cameras"] == 1          # only the front feeds the map
+    assert plan["odometry"]["stereo"] == "camera" and plan["recorder_camera"]["name"] == "camera"

@@ -18,15 +18,17 @@ import time
 import yaml
 from ament_index_python.packages import get_package_share_directory
 from launch import LaunchDescription
-from launch.actions import DeclareLaunchArgument, EmitEvent, LogInfo, OpaqueFunction, RegisterEventHandler
+from launch.actions import (DeclareLaunchArgument, EmitEvent, LogInfo, OpaqueFunction, RegisterEventHandler,
+                            TimerAction)
 from launch.event_handlers import OnProcessExit
 from launch.events import Shutdown
 from launch.substitutions import LaunchConfiguration
-from launch_ros.actions import ComposableNodeContainer, Node
+from launch_ros.actions import ComposableNodeContainer, LoadComposableNodes, Node
 from launch_ros.descriptions import ComposableNode
 
 from x650_live_map import sensors as SN
 
+RS_STAGGER_S = 6.0        # seconds between starting one RealSense driver and the next
 NS = SN.rs_ns("camera")   # the recorder's camera: same namespace as flight_recorder's own launch file
 
 
@@ -65,9 +67,13 @@ def _nodes(context):
     prod = cfg.get("product") or {}
     run_dir = os.path.join(os.path.expanduser(prod.get("root", "~/Flight_Data/maps")), rid)
     intra = [{"use_intra_process_comms": True}]
-    nodes = [ComposableNode(package="realsense2_camera", plugin="realsense2_camera::RealSenseNodeFactory",
-                            name=s["name"], namespace=s["name"], parameters=[SN.realsense_params(s)],
-                            extra_arguments=intra) for s in plan["realsense"]]
+    cams = [ComposableNode(package="realsense2_camera", plugin="realsense2_camera::RealSenseNodeFactory",
+                           name=s["name"], namespace=s["name"], parameters=[SN.realsense_params(s)],
+                           extra_arguments=intra) for s in plan["realsense"]]
+    # One RealSense starts with the container; each further one is loaded RS_STAGGER_S later. Two
+    # drivers opening their cameras at the same moment make librealsense fail one of them
+    # ("uvc_get_ctrl(UVC_GET_MAX) failed", "failed to claim usb interface: BUSY"; 2026-12-22).
+    nodes, later = cams[:1], cams[1:]
     odo = plan["odometry"]
     if on["vslam"] and odo["source"] == "cuvslam":
         nodes.append(ComposableNode(
@@ -89,6 +95,9 @@ def _nodes(context):
         LogInfo(msg=f"live map: sensors {[s['name'] + ':' + s['type'] for s in plan['sensors']]}, "
                     f"odometry {odo['source']}, product {run_dir if on['keeper'] else 'off'}"),
         container,
+        *[TimerAction(period=RS_STAGGER_S * (i + 1), actions=[
+            LoadComposableNodes(target_container=container, composable_node_descriptions=[n])])
+          for i, n in enumerate(later)],
         # the container dying ends the whole launch, so live-map.service (Restart=always) restarts it
         RegisterEventHandler(OnProcessExit(target_action=container, on_exit=[
             LogInfo(msg="live map: the container exited; stopping"), EmitEvent(event=Shutdown(reason="container exited"))]))]
