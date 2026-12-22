@@ -7,8 +7,8 @@ container: live_map            # flight_recorder attaches its rosbag2 recorder t
 # the recorder's profile (test_launch_config.py checks it).
 sensors:
   - name: camera               # topics /camera/camera/..., frames camera_link, camera_*_optical_frame
-    type: realsense            # D415, driven inside the container
-    serial: ""                 # empty = the only RealSense
+    type: realsense            # front D436 (2026-12-22; was a D415), driven inside the container
+    serial: "264022070305"     # the front D436: a second RealSense is connected; "" would take whichever comes first
     depth_profile: 1280x720x30 # infra1/infra2 use the depth profile
     color_profile: 1280x720x30
     enable_depth: true
@@ -44,7 +44,7 @@ odometry:
   source: cuvslam              # cuvslam: stereo visual odometry on one RealSense's IR pair
   stereo: camera               # external: `topic:` (nav_msgs/Odometry); its publisher gives odom -> base_link
 
-vslam:                         # Isaac ROS cuVSLAM (the D415 has no IMU)
+vslam:                         # Isaac ROS cuVSLAM (stereo only; the D436 has an IMU, not used yet)
   tracking_mode: 0             # 0 = multicamera (stereo) visual odometry
   enable_image_denoising: false
   rectified_images: true

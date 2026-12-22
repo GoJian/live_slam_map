@@ -131,6 +131,10 @@ def recorder_camera(cfg: dict, sens: List[dict]) -> Optional[dict]:
 def realsense_params(s: dict) -> dict:
     p = {"camera_name": s["name"],
          "depth_module.depth_profile": s["depth_profile"], "rgb_camera.color_profile": s["color_profile"],
+         # IR follows depth: the driver's own IR default (848x480) next to a 1280x720 depth makes the
+         # D436 fail its depth stream ("Depth stream start failure"); the D415 tolerated it.
+         "depth_module.infra_profile": s["depth_profile"],
+         "enable_accel": False, "enable_gyro": False,   # the D436's IMU: off until cuVSLAM uses it
          "enable_depth": bool(s["enable_depth"]), "enable_color": bool(s["enable_color"]),
          "enable_infra1": bool(s["enable_infra1"]), "enable_infra2": bool(s["enable_infra2"]),
          "depth_module.emitter_enabled": int(s["emitter_enabled"]),

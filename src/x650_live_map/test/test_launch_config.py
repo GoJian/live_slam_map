@@ -32,7 +32,9 @@ def test_camera_params_follow_config():
     assert p["depth_module.depth_profile"] == "1280x720x30" and p["rgb_camera.color_profile"] == "1280x720x30"
     assert all(p[f"enable_{s}"] is True for s in ("depth", "color", "infra1", "infra2"))
     assert p["publish_tf"] is True and p["align_depth.enable"] is False and p["camera_name"] == "camera"
-    assert "serial_no" not in p
+    assert p["depth_module.infra_profile"] == p["depth_module.depth_profile"]   # the D436 fails depth otherwise
+    assert p["enable_accel"] is False and p["enable_gyro"] is False
+    assert p["serial_no"] == "264022070305"   # the front D436, named because a second RealSense is connected
 
 
 def test_vslam_is_stereo_on_ir_in_base_link():
