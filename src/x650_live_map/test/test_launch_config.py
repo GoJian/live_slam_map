@@ -81,6 +81,7 @@ def test_rear_camera_streams_but_stays_out_of_the_map():
     rear = next(s for s in sens if s["name"] == "camera_rear")
     assert rear["type"] == "realsense" and rear["map"] is False and rear["serial"] == "243622063466"
     assert not rear["enable_infra1"] and not rear["enable_infra2"]
+    assert rear["enable_color"] and rear["color_profile"] == "424x240x6"   # live view only
     p = SN.realsense_params(rear)
     assert p["depth_module.infra_profile"] == p["depth_module.depth_profile"] == "848x480x15"
     plan = SN.plan(cfg)

@@ -26,10 +26,11 @@ sensors:
   - name: camera_rear          # topics /camera_rear/camera_rear/..., frames camera_rear_link, ...
     type: realsense            # rear camera: the D415 stands in (2026-12-22) until the rear D436 comes
     serial: "243622063466"     # the D415 (the rear D436: change the serial and the profiles below)
-    depth_profile: 848x480x15  # light: depth only at 15 Hz, no IR pair (no odometry). Depth and colour at 30 Hz
-    color_profile: 848x480x15  # dropped the front camera's depth to 18-24 Hz (USB, 2026-12-22)
-    enable_depth: true
-    enable_color: false
+    depth_profile: 848x480x15  # light: 15 Hz, no IR pair (no odometry). Depth and colour at 30 Hz
+                               # dropped the front camera's depth to 18-24 Hz (USB, 2026-12-22)
+    color_profile: 424x240x6   # small, for the console's live view only (map: false keeps it out of
+    enable_depth: true         # SLAM). Any rear colour stream costs the front: colour 30 -> ~21 Hz,
+    enable_color: true         # depth 30 -> 27-29 Hz, odometry ~29.5 Hz (424x240 at 15 Hz the same)
     enable_infra1: false
     enable_infra2: false
     emitter_enabled: 1
