@@ -23,23 +23,23 @@ sensors:
       xyz: [0.0, 0.0, 0.0]     # metres
       rpy: [0.0, 0.0, 0.0]     # radians
 
-  - name: camera_rear          # topics /camera_rear/camera_rear/..., frames camera_rear_link, ...
-    type: realsense            # rear camera: the D415 stands in (2026-12-22) until the rear D436 comes
-    serial: "243622063466"     # the D415 (the rear D436: change the serial and the profiles below)
+  - name: camera_down          # topics /camera_down/camera_down/..., frames camera_down_link, ...
+    type: realsense            # the D415, facing the ground (2026-12-31; was the rear stand-in). The rear
+    serial: "243622063466"     # D436, when it comes, is another sensor (camera_rear)
     depth_profile: 848x480x15  # light: 15 Hz, no IR pair (no odometry). Depth and colour at 30 Hz
                                # dropped the front camera's depth to 18-24 Hz (USB, 2026-12-22)
     color_profile: 424x240x6   # small, for the console's live view only (map: false keeps it out of
-    enable_depth: true         # SLAM). Any rear colour stream costs the front: colour 30 -> ~21 Hz,
+    enable_depth: true         # SLAM). Any second colour stream costs the front: colour 30 -> ~21 Hz,
     enable_color: true         # depth 30 -> 27-29 Hz, odometry ~29.5 Hz (424x240 at 15 Hz the same)
     enable_infra1: false
     enable_infra2: false
     emitter_enabled: 1
-    map: false                 # NOT MOUNTED YET: its depth stays out of the map until it is on the drone
-                               # and its mount is measured; then map: true
-    mount:                     # base_link -> camera_rear_link: facing back (yaw 180 deg), position unmeasured
-      measured: false
-      xyz: [0.0, 0.0, 0.0]
-      rpy: [0.0, 0.0, 3.14159]
+    map: false                 # not in the map until its mount is measured; then map: true (the ground
+                               # below: height and landing spots)
+    mount:                     # base_link -> camera_down_link: pointing down (pitch +90 deg: the lens
+      measured: false          # looks along -z, the top of the camera towards the front); position
+      xyz: [0.0, 0.0, 0.0]     # and the exact turn about the vertical unmeasured
+      rpy: [0.0, 1.5708, 0.0]
 
   - name: lidar                # Livox Mid-360S on top of the drone (2026-12-31): the main mapping sensor
     type: lidar
