@@ -19,9 +19,9 @@ sensors:
                                # projected dots in the dark; daylight test pending.
     map: true                  # its depth goes into the map
     mount:                     # base_link (FLU, at the flight controller) -> camera_link
-      measured: false          # NOT MEASURED YET: the status reports it
-      xyz: [0.0, 0.0, 0.0]     # metres
-      rpy: [0.0, 0.0, 0.0]     # radians
+      measured: false          # tape (2026-12-31): 4 in (0.1016 m) ahead of the lidar and 5 in (0.127 m)
+      xyz: [0.1016, 0.0, -0.017]   # below its base; its origin taken as ~0.04 m above the base:
+      rpy: [0.0, 0.0, 0.0]     # z = 0.15 - 0.127 - 0.04. Calibration (tools/calib) refines it
 
   - name: camera_down          # topics /camera_down/camera_down/..., frames camera_down_link, ...
     type: realsense            # the D415, facing the ground (2026-12-31; was the rear stand-in). The rear
@@ -53,8 +53,8 @@ sensors:
     above_deg: 52.0
     min_range_m: 0.5           # the drone's own arms and propellers are within 0.4 m
     map: true
-    mount:                     # base_link -> lidar_link: on top, upright, facing forward; NOT MEASURED
-      measured: false
+    mount:                     # base_link -> lidar_link: on top, upright, facing forward; at the drone's
+      measured: false          # centre (x, y = 0, owner 2026-12-31); height above base_link unmeasured
       xyz: [0.0, 0.0, 0.15]
       rpy: [0.0, 0.0, 0.0]
 

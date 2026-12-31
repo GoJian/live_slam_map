@@ -65,3 +65,13 @@ def test_command_end_to_end(tmp_path, capsys):
     assert deg < 0.3 and m < 0.006, out
     assert np.allclose(np.array(res["T_base_camera_link"]), T_BASE_LIDAR @ T)
     assert rc == 0 and "OK: consistent" in out and "measured: true" in out
+
+
+def test_fix_holds_a_taped_height_on_vertical_walls():
+    from synth import plane
+    walls = np.vstack([plane(np.array([2.5, -2.0, -1.0]), np.array([0, 1.0, 0]), np.array([0, 0, 1.0]), 400, 250),
+                       plane(np.array([-0.5, 2.0, -1.0]), np.array([1.0, 0, 0]), np.array([0, 0, 1.0]), 300, 250)])
+    g = T_TRUE.copy(); g[2, 3] += 0.02                 # taped height 2 cm off
+    r = icp.solve(g, [(cam_points(walls), icp.Target.build(walls))], fix=("z",))
+    assert abs(r.T[2, 3] - g[2, 3]) < 1e-9             # held exactly
+    assert abs(r.T[0, 3] - T_TRUE[0, 3]) < 0.01 and abs(r.T[1, 3] - T_TRUE[1, 3]) < 0.01

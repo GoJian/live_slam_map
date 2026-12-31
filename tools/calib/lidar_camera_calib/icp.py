@@ -57,9 +57,12 @@ def _system(T, src, tgt, max_d):
     return J, r, w, len(r)
 
 
-def solve(T0: np.ndarray, scenes: List[tuple], levels=LEVELS, iters: int = 25) -> Result:
-    """scenes: [(camera points, Target)]. Returns the transform camera -> lidar."""
+def solve(T0: np.ndarray, scenes: List[tuple], levels=LEVELS, iters: int = 25, fix=()) -> Result:
+    """scenes: [(camera points, Target)]. Returns the transform camera -> lidar.
+    fix: translation axes ("x", "y", "z", lidar frame) held at T0's value (a taped measurement the
+    scenes cannot determine, e.g. height when every surface is vertical)."""
     T = T0.copy()
+    held = [ "xyz".index(a) for a in fix]
     for li, (vox, max_d) in enumerate(levels):
         srcs = [G.voxel_down(c, vox) for c, _ in scenes]
         for _ in range(iters):
@@ -69,8 +72,12 @@ def solve(T0: np.ndarray, scenes: List[tuple], levels=LEVELS, iters: int = 25) -
                 H += J.T @ (J * w[:, None]); g += J.T @ (w * r); used += k
             if used < 30:
                 break
+            for i in held:                          # no step along a held axis
+                H[3 + i, :] = 0; H[:, 3 + i] = 0; H[3 + i, 3 + i] = 1; g[3 + i] = 0
             xi = -np.linalg.solve(H + 1e-9 * np.eye(6), g)
             T = G.exp_se3(xi) @ T
+            for i in held:                          # rotation steps move the translation too: reset it
+                T[i, 3] = T0[i, 3]
             if np.linalg.norm(xi[:3]) < 1e-6 and np.linalg.norm(xi[3:]) < 1e-5:
                 break
     return evaluate(T, scenes, H_level=len(levels) - 1, levels=levels)

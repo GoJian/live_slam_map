@@ -50,7 +50,7 @@ def depth_points(depth: np.ndarray, scale: float, K: np.ndarray, min_m: float, m
     return np.stack([x, y, z], axis=1)
 
 
-def load(path: Path, min_m: float = 0.3, max_m: float = 4.0, lidar_min_m: float = 0.5) -> Scene:
+def load(path: Path, min_m: float = 0.3, max_m: float = 2.0, lidar_min_m: float = 0.5) -> Scene:
     d = np.load(path, allow_pickle=False)
     opt = depth_points(d["depth"], float(d["depth_scale"]), d["K_depth"], min_m, max_m)
     cam = G.apply(d["T_link_depth"], opt)
