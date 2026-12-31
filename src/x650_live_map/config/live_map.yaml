@@ -41,6 +41,23 @@ sensors:
       xyz: [0.0, 0.0, 0.0]
       rpy: [0.0, 0.0, 3.14159]
 
+  - name: lidar                # Livox Mid-360S on top of the drone (2026-12-31): the main mapping sensor
+    type: lidar
+    driver: livox              # the live map starts livox_ros_driver2 (scripts/build_livox.sh)
+    ip: 10.41.11.100           # the lidar (set with tools/livox_net; was 192.168.1.129)
+    host_ip: 10.41.11.1        # the drone's wired port (NetworkManager "pixhawk-eth")
+    publish_hz: 10.0           # about 20,000 points per cloud at 10 Hz
+    width: 720                 # nvblox's projection of the non-repetitive scan: 0.5 deg across,
+    height: 48                 # 1.2 deg up (360 deg x 59 deg field of view)
+    below_deg: 7.0             # Mid-360: -7 deg to +52 deg from horizontal
+    above_deg: 52.0
+    min_range_m: 0.5           # the drone's own arms and propellers are within 0.4 m
+    map: true
+    mount:                     # base_link -> lidar_link: on top, upright, facing forward; NOT MEASURED
+      measured: false
+      xyz: [0.0, 0.0, 0.15]
+      rpy: [0.0, 0.0, 0.0]
+
 # Examples of other sensors (their drivers run outside the container):
 #  - name: tof_down
 #    type: depth

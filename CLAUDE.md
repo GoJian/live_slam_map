@@ -21,5 +21,9 @@
 - The product's `trajectory.csv` and `manifest.json` (`aeromosaix.live_map_product/1`: header stamps,
   odom → base_link, the sensors' `mount`, `odometry.stereo`) are read by AeroSLAM to seed its tracking
   (aeroslam ADR 0006, `aeroslam/io/live_trajectory.py`): change them only with that reader updated.
+- The Livox Mid-360S lidar (`driver: livox`, the main mapping sensor) is at 10.41.11.100, sending to the
+  drone's 10.41.11.1 (wired port, NetworkManager "pixhawk-eth"). `scripts/build_livox.sh` builds the
+  pinned SDK, `tools/livox_net` and livox_ros_driver2 into git-ignored `third_party/`; the live map
+  starts the driver. `livox_net set` rewrites the lidar's stored network settings: only on request.
 - Only one process can open the RealSense. Stop `live-map.service` before using the camera otherwise.
 - Installing the service changes the drone's boot behaviour: only with the owner's go-ahead.

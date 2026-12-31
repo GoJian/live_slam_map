@@ -51,7 +51,7 @@ def test_nvblox_bounded_memory_and_one_depth_camera():
     plan = SN.plan(cfg)
     p = m.nvblox_params(cfg["nvblox"], plan["nvblox"]["params"], "/x/final_2d")
     assert p["map_clearing_radius_m"] > 0 and p["map_clearing_frame_id"] == "base_link"
-    assert p["use_color"] is False and p["num_cameras"] == 1 and p["use_lidar"] is False
+    assert p["use_color"] is False and p["num_cameras"] == 1 and p["use_lidar"] is True   # + the Livox (2026-12-31)
     assert p["after_shutdown_map_save_path"] == "/x/final_2d"
     assert ("camera_0/depth/image", m.NS + "/depth/image_rect_raw") in plan["nvblox"]["remaps"]
     assert plan["recorder_camera"]["namespace"] == m.NS
@@ -88,3 +88,15 @@ def test_rear_camera_streams_but_stays_out_of_the_map():
     assert [s["name"] for s in plan["realsense"]] == ["camera", "camera_rear"]
     assert plan["nvblox"]["params"]["num_cameras"] == 1          # only the front feeds the map
     assert plan["odometry"]["stereo"] == "camera" and plan["recorder_camera"]["name"] == "camera"
+
+
+def test_the_livox_lidar_maps_from_its_own_subnet():
+    """The Livox Mid-360S (2026-12-31): started by the live map, feeds nvblox, 10.41.11.x."""
+    from x650_live_map import sensors as SN
+    cfg = config()
+    plan = SN.plan(cfg)
+    (lv,) = plan["livox"]
+    assert lv["map"] is True and lv["ip"] == "10.41.11.100" and lv["host_ip"] == "10.41.11.1"
+    assert plan["nvblox"]["params"]["use_lidar"] is True
+    assert plan["nvblox"]["params"]["lidar_min_valid_range_m"] >= 0.4      # not the drone's own arms
+    assert "lidar" in plan["unmeasured"]

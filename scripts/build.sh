@@ -5,5 +5,7 @@ cd "$(dirname "$0")/.."
 set +u
 . /opt/ros/jazzy/setup.bash
 [ -f ~/ros2_ws/install/setup.bash ] && . ~/ros2_ws/install/setup.bash
+LIVOX_WS="$PWD/third_party/livox_ws/install/setup.bash"   # scripts/build_livox.sh
+[ -f "$LIVOX_WS" ] && . "$LIVOX_WS"
 set -u
 colcon build --symlink-install "$@"

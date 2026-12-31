@@ -27,6 +27,8 @@ fi
 set +u
 . /opt/ros/jazzy/setup.bash
 [ -f ~/ros2_ws/install/setup.bash ] && . ~/ros2_ws/install/setup.bash
+LIVOX_WS="$ROOT/third_party/livox_ws/install/setup.bash"   # scripts/build_livox.sh
+[ -f "$LIVOX_WS" ] && . "$LIVOX_WS"
 . "$ROOT/install/setup.bash"
 set -u
 export RCUTILS_LOGGING_BUFFERED_STREAM=0

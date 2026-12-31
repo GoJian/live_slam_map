@@ -3,7 +3,8 @@
 One multithreaded container with intra-process communication holds the RealSense drivers,
 cuVSLAM (stereo visual odometry on one RealSense's IR pair) and nvblox (TSDF/ESDF from every
 mapped depth camera and lidar: config `sensors:`, planned by x650_live_map/sensors.py). Static
-transforms give the sensor mounts. Two small Python nodes run beside it: the status bridge
+transforms give the sensor mounts. A Livox lidar (`driver: livox`) gets livox_ros_driver2 as its
+own process (built by scripts/build_livox.sh; it talks only to the lidar). Two small Python nodes run beside it: the status bridge
 (state.json) and the map keeper (the full map on disk, hazards, landing spots, the console's view).
 flight_recorder loads its rosbag2 recorder into the same container while it records.
 
@@ -12,6 +13,7 @@ Nothing here publishes MAVLink or talks to the flight controller.
     ros2 launch x650_live_map live_map.launch.py [config:=/path/live_map.yaml]
         [vslam:=true] [nvblox:=true] [status:=true] [keeper:=true]
 """
+import json
 import os
 import time
 
@@ -101,6 +103,20 @@ def _nodes(context):
         # the container dying ends the whole launch, so live-map.service (Restart=always) restarts it
         RegisterEventHandler(OnProcessExit(target_action=container, on_exit=[
             LogInfo(msg="live map: the container exited; stopping"), EmitEvent(event=Shutdown(reason="container exited"))]))]
+    tmp = (cfg.get("keeper") or {}).get("run_dir", "/run/live-map")
+    for s in plan["livox"]:
+        try:
+            get_package_share_directory("livox_ros_driver2")
+        except Exception:   # noqa: BLE001 - PackageNotFoundError: not built or not sourced
+            actions.append(LogInfo(msg=f"live map: sensor {s['name']}: livox_ros_driver2 not found "
+                                       "(scripts/build_livox.sh); the lidar is not started"))
+            continue
+        os.makedirs(tmp, exist_ok=True)
+        path = os.path.join(tmp, f"livox_{s['name']}.json")
+        with open(path, "w") as f:
+            json.dump(SN.livox_config(s), f, indent=1)
+        actions.append(Node(package="livox_ros_driver2", executable="livox_ros_driver2_node",
+                            name=f"livox_{s['name']}", output="screen", parameters=[SN.livox_params(s, path)]))
     for m in plan["mounts"]:
         actions.append(Node(
             package="tf2_ros", executable="static_transform_publisher", name=m["name"],

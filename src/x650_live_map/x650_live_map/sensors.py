@@ -6,7 +6,10 @@ The live map is not tied to one camera. config `sensors:` lists any mix of:
              <name>_depth_optical_frame, ...). Depth goes to nvblox; its IR pair can feed cuVSLAM.
   depth      any other depth camera whose driver runs outside (ToF, stereo, ZED, ...): a depth image
              (16UC1 mm or 32FC1 m) and its camera_info. Up to 4 depth sensors in all (nvblox limit).
-  lidar      a lidar whose driver runs outside: one PointCloud2 topic. nvblox takes one lidar.
+  lidar      a lidar: one PointCloud2 topic. nvblox takes one lidar. Its driver runs outside, or
+             with `driver: livox` (Livox Mid-360 / Mid-360S, livox_ros_driver2 built by
+             scripts/build_livox.sh) the live map starts it: `ip` (the lidar), `host_ip` (this
+             computer on the lidar's subnet); points on /livox/lidar, frame <name>_link.
 
 Each sensor may have a `mount` (base_link -> its frame, FLU, metres/radians). Leave `mount` out
 when the sensor's own driver publishes that transform.
@@ -21,6 +24,9 @@ from typing import Dict, List, Optional
 
 TYPES = ("realsense", "depth", "lidar")
 MAX_DEPTH = 4                     # nvblox: params_.num_cameras <= kMaxNumCameras (4)
+LIVOX_POINTS = "/livox/lidar"     # livox_ros_driver2 with multi_topic 0 (one lidar)
+LIVOX_PORTS = {"cmd_data_port": 56100, "push_msg_port": 56200, "point_data_port": 56300,
+               "imu_data_port": 56400, "log_data_port": 56500}   # Mid-360 / Mid-360S: fixed
 RS_KEYS = ("serial", "depth_profile", "color_profile", "enable_depth", "enable_color",
            "enable_infra1", "enable_infra2", "emitter_enabled")
 RS_DEFAULTS = {"serial": "", "depth_profile": "1280x720x30", "color_profile": "1280x720x30",
@@ -72,6 +78,15 @@ def sensors(cfg: dict) -> List[dict]:
                 if not s.get(k):
                     raise ConfigError(f"sensor {name}: a depth sensor needs `{k}` (topic)")
         else:
+            if s.get("driver") is not None:
+                if s["driver"] != "livox":
+                    raise ConfigError(f"sensor {name}: driver must be livox (or leave it out: the driver runs outside)")
+                for k in ("ip", "host_ip"):
+                    if not s.get(k):
+                        raise ConfigError(f"sensor {name}: driver livox needs `{k}`")
+                s.setdefault("points", LIVOX_POINTS)
+                s.setdefault("frame", f"{name}_link")
+                s.setdefault("publish_hz", 10.0)
             if not s.get("points"):
                 raise ConfigError(f"sensor {name}: a lidar needs `points` (PointCloud2 topic)")
             for k in ("width", "height"):
@@ -89,6 +104,8 @@ def sensors(cfg: dict) -> List[dict]:
     mapped_depth = [s for s in out if s["map"] and s["type"] in ("realsense", "depth")]
     if len(mapped_depth) > MAX_DEPTH:
         raise ConfigError(f"{len(mapped_depth)} depth sensors feed the map; nvblox takes at most {MAX_DEPTH}")
+    if len([s for s in out if s.get("driver") == "livox"]) > 1:
+        raise ConfigError("more than one Livox lidar: the live map starts one Livox driver (one topic)")
     if len([s for s in out if s["map"] and s["type"] == "lidar"]) > 1:
         raise ConfigError("more than one lidar feeds the map; nvblox takes one (merge the clouds first)")
     if not [s for s in out if s["map"]]:
@@ -169,6 +186,14 @@ def nvblox_inputs(sens: List[dict]) -> dict:
                 params["max_angle_above_zero_elevation_rad"] = math.radians(float(s["above_deg"]))
             if s.get("min_range_m") is not None:
                 params["lidar_min_valid_range_m"] = float(s["min_range_m"])
+            if s.get("driver") == "livox":
+                # livox_ros_driver2 stamps each point with absolute time (float64 ns, field `timestamp`),
+                # from this computer's clock as packets arrive (no PTP). nvblox's motion compensation
+                # then wants the pose at the scan's end before cuVSLAM (camera latency) has it, and
+                # drops every scan ("Could not look up transform at scan end time", 2026-12-31). A
+                # scan is 0.1 s: without compensation fast moves smear it slightly.
+                params["pointcloud2_timestamps_are_relative"] = False
+                params["use_lidar_motion_compensation"] = False
             remaps.append(("pointcloud", s["points"]))
             continue
         remaps += [(f"camera_{i}/depth/image", img), (f"camera_{i}/depth/camera_info", info)]
@@ -198,6 +223,22 @@ def mounts(sens: List[dict]) -> List[dict]:
     return out
 
 
+def livox_config(s: dict) -> dict:
+    """livox_ros_driver2's user_config_path JSON for one Livox lidar (Mid-360 and Mid-360S)."""
+    host = {"host_ip": str(s["host_ip"]), **{k: v + 1 for k, v in LIVOX_PORTS.items()}}
+    net = {"lidar_net_info": dict(LIVOX_PORTS), "host_net_info": [host]}
+    return {"lidar_summary_info": {"lidar_type": 8}, "MID360": net, "Mid360s": net,
+            "lidar_configs": [{"ip": str(s["ip"]), "pcl_data_type": 1, "pattern_mode": 0,
+                               "extrinsic_parameter": {"roll": 0.0, "pitch": 0.0, "yaw": 0.0, "x": 0, "y": 0, "z": 0}}]}
+
+
+def livox_params(s: dict, config_path: str) -> dict:
+    """livox_ros_driver2 node parameters: PointCloud2 (x y z intensity tag line timestamp) on one topic.
+    The mount is the static transform base_link -> frame (ours), not the driver's extrinsic."""
+    return {"xfer_format": 0, "multi_topic": 0, "data_src": 0, "publish_freq": float(s["publish_hz"]),
+            "output_data_type": 0, "frame_id": s["frame"], "user_config_path": config_path}
+
+
 def unmeasured(sens: List[dict]) -> List[str]:
     """Mapped sensors whose position on the drone is not measured yet."""
     return [s["name"] for s in sens if s["map"] and s.get("mount") is not None
@@ -211,4 +252,5 @@ def plan(cfg: dict) -> dict:
     return {"sensors": sens, "odometry": odo, "realsense": [s for s in sens if s["type"] == "realsense"],
             "nvblox": nvblox_inputs(sens), "mounts": mounts(sens),
             "cuvslam_remaps": cuvslam_remaps(odo["stereo"]) if odo["source"] == "cuvslam" else None,
-            "recorder_camera": recorder_camera(cfg, sens), "unmeasured": unmeasured(sens)}
+            "recorder_camera": recorder_camera(cfg, sens), "unmeasured": unmeasured(sens),
+            "livox": [s for s in sens if s.get("driver") == "livox"]}

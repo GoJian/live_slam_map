@@ -74,3 +74,43 @@ def test_lidar_only_with_external_odometry():
 def test_bad_configs_are_refused(cfg, msg):
     with pytest.raises(SN.ConfigError, match=msg):
         SN.plan(cfg)
+
+
+LIVOX = {"name": "lidar", "type": "lidar", "driver": "livox", "ip": "10.41.11.100", "host_ip": "10.41.11.1",
+         "width": 720, "height": 48, "below_deg": 7.0, "above_deg": 52.0,
+         "mount": {"measured": False, "xyz": [0, 0, 0.15], "rpy": [0, 0, 0]}}
+
+
+def test_livox_lidar_is_started_by_the_live_map():
+    p = SN.plan({"sensors": [dict(RS), dict(LIVOX)]})
+    (lv,) = p["livox"]
+    assert lv["points"] == "/livox/lidar" and lv["frame"] == "lidar_link" and lv["publish_hz"] == 10.0
+    assert ("pointcloud", "/livox/lidar") in p["nvblox"]["remaps"]
+    assert p["nvblox"]["params"]["pointcloud2_timestamps_are_relative"] is False   # absolute ns per point
+    assert p["nvblox"]["params"]["use_lidar_motion_compensation"] is False         # host-clock stamps
+    assert {"name": "mount_lidar", "child": "lidar_link", "xyz": [0, 0, 0.15], "rpy": [0, 0, 0],
+            "measured": False} in p["mounts"]
+    cfg = SN.livox_config(lv)
+    assert cfg["lidar_configs"][0]["ip"] == "10.41.11.100"
+    for key in ("MID360", "Mid360s"):          # the Mid-360S reports itself as either
+        host = cfg[key]["host_net_info"][0]
+        assert host["host_ip"] == "10.41.11.1" and host["point_data_port"] == 56301
+        assert cfg[key]["lidar_net_info"]["point_data_port"] == 56300
+    par = SN.livox_params(lv, "/run/live-map/livox_lidar.json")
+    assert par["xfer_format"] == 0 and par["frame_id"] == "lidar_link" and par["multi_topic"] == 0
+
+
+@pytest.mark.parametrize("change, msg", [
+    ({"driver": "velodyne"}, "driver must be livox"),
+    ({"ip": ""}, "needs `ip`"),
+    ({"host_ip": None}, "needs `host_ip`"),
+])
+def test_bad_livox_configs_are_refused(change, msg):
+    with pytest.raises(SN.ConfigError, match=msg):
+        SN.plan({"sensors": [dict(RS), dict(LIVOX, **change)]})
+
+
+def test_one_livox_driver_only():
+    two = [dict(LIVOX), dict(LIVOX, name="lidar2", map=False)]
+    with pytest.raises(SN.ConfigError, match="one Livox driver"):
+        SN.plan({"sensors": [dict(RS)] + two})
