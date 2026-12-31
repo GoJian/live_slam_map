@@ -25,5 +25,8 @@
   drone's 10.41.11.1 (wired port, NetworkManager "pixhawk-eth"). `scripts/build_livox.sh` builds the
   pinned SDK, `tools/livox_net` and livox_ros_driver2 into git-ignored `third_party/`; the live map
   starts the driver. `livox_net set` rewrites the lidar's stored network settings: only on request.
+- Camera-lidar calibration: `tools/calib` (README there). `record_scene.py` (ROS, listen-only) writes
+  scenes to `~/Flight_Data/calibration/`, never into recording sessions; `calib-solve` (uv venv, no
+  ROS) prints the camera's `mount:`. Measure the lidar's own mount first.
 - Only one process can open the RealSense. Stop `live-map.service` before using the camera otherwise.
 - Installing the service changes the drone's boot behaviour: only with the owner's go-ahead.
