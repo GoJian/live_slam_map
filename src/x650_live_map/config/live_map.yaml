@@ -19,9 +19,9 @@ sensors:
                                # projected dots in the dark; daylight test pending.
     map: true                  # its depth goes into the map
     mount:                     # base_link (FLU, at the flight controller) -> camera_link
-      measured: false          # tape (2026-12-31): 4 in (0.1016 m) ahead of the lidar and 5 in (0.127 m)
-      xyz: [0.1016, 0.0, -0.017]   # below its base; its origin taken as ~0.04 m above the base:
-      rpy: [0.0, 0.0, 0.0]     # z = 0.15 - 0.127 - 0.04. Calibration (tools/calib) refines it
+      measured: true           # calibrated against the lidar 2026-12-31 (tools/calib, 5 scenes, leave-one-out
+      xyz: [0.1366, 0.0144, -0.0230]   # within 9 mm / 0.7 deg): 0.137 m ahead of, 0.173 m below the lidar's
+      rpy: [0.02149, 0.02245, -0.05915]  # origin; yaw -3.4 deg. z follows the lidar's (unmeasured) height
 
   - name: camera_down          # topics /camera_down/camera_down/..., frames camera_down_link, ...
     type: realsense            # the D415, facing the ground (2026-12-31; was the rear stand-in). The rear
