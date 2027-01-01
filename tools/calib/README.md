@@ -42,3 +42,24 @@ it into live_map.yaml (`measured: true`) and restart the live map (Reset map in 
 
 `--search` tries rotations within +-30 deg of the guess first: use it when the camera has moved
 and live_map.yaml still has the old mount. Tests: `tools/calib/.venv/bin/python -m pytest tools/calib/tests`.
+
+# Optical flow and rangefinder cross-check (down camera)
+
+Checks PX4's flow sensor and downward rangefinder against the down-facing RealSense (`camera_down`):
+the rangefinder against the camera's depth inside its 6 deg beam (offset, scale), and the flow's
+angular rate against the camera's image motion (the flow sensor's rotation against the drone, its
+scale, mirrored axes, time lag). Listen-only: MAVLink from the console's copy for the recorder
+(127.0.0.1:14560, free while nothing records), the camera from the running live map.
+
+1. Drone disarmed, props off, nothing recording; a textured floor (rug, gravel, grass), lit.
+2. `python3 tools/calib/record_flow.py` (ROS sourced; 60 s). Move the drone by hand at 0.4-1.5 m:
+   slow sweeps forward/back and left/right, small circles, a few tilts, and hold still at 3-4
+   heights for a few seconds each. Below about 0.3 m the D415 has no depth.
+3. `tools/calib/.venv/bin/flow-check ~/Flight_Data/calibration/<date>_flow/run_00.npz`
+
+It prints the rangefinder-camera difference and fit, and `flow = scale x camera, rotated N deg`.
+With the down camera mounted as live_map.yaml says (image top = forward), an aligned, correct
+flow sensor reads rotation 0 and scale 1. A rotation of about 90/180/270 deg points to PX4's
+flow rotation setting; a scale off 1 to its flow scale factor. Nothing is changed on PX4 from
+here: settings are the owner's, after a bench check. The camera's own yaw on the frame is taken
+from live_map.yaml (unmeasured).

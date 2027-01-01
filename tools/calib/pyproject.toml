@@ -3,13 +3,14 @@ name = "lidar-camera-calib"
 version = "0.1.0"
 description = "Camera-lidar extrinsic calibration for the live map: point-to-plane ICP on still scenes"
 requires-python = ">=3.12"
-dependencies = ["numpy>=1.26", "scipy>=1.11", "pillow>=10"]
+dependencies = ["numpy>=1.26", "scipy>=1.11", "pillow>=10", "pymavlink>=2.4"]
 
 [project.optional-dependencies]
 dev = ["pytest>=8"]
 
 [project.scripts]
 calib-solve = "lidar_camera_calib.solve:main"
+flow-check = "lidar_camera_calib.flow:main"
 
 [build-system]
 requires = ["hatchling"]
