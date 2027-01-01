@@ -25,6 +25,9 @@
   drone's 10.41.11.1 (wired port, NetworkManager "pixhawk-eth"). `scripts/build_livox.sh` builds the
   pinned SDK, `tools/livox_net` and livox_ros_driver2 into git-ignored `third_party/`; the live map
   starts the driver. `livox_net set` rewrites the lidar's stored network settings: only on request.
+- state.json `environment` (environment.py, 2027-01-01): indoor / outdoor / null from one lidar cloud a
+  second (upward cover + walls at the lidar's height), held 5 s; the console's landing monitor picks
+  its profile from it (null = indoor). Additive field; the cloud is decoded only once a second.
 - Camera-lidar calibration: `tools/calib` (README there). `record_scene.py` (ROS, listen-only) writes
   scenes to `~/Flight_Data/calibration/`, never into recording sessions; `calib-solve` (uv venv, no
   ROS) prints the camera's `mount:`. Measure the lidar's own mount first.

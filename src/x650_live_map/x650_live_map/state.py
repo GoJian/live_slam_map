@@ -9,7 +9,9 @@ they read it; they never import rclpy (docs/CONVENTIONS.md). Format "aeromosaix.
      "map": {"hz", "age_s"}, "thermal": {"max_c", "zone"},
      "container", "profile": {depth_profile, color_profile, enable_*, serial, emitter_enabled, ...},
      "sensors": {name: {"type", "hz", "age_s"}},          (added by ADR 0002)
-     "keeper": {"age_s"}}                                 (added by ADR 0002; map.json's age)
+     "keeper": {"age_s"},                                 (added by ADR 0002; map.json's age)
+     "environment": {"class": "indoor"|"outdoor"|null, "up", "side", "ceiling_m", "points",
+                     "source": "lidar", "age_s"} | null}  (additive, 2027-01-01; environment.py)
 
 "camera" is the RealSense named `camera` (the recorder's).
 
@@ -94,7 +96,7 @@ def build(now: float, wall: float, camera: Dict[str, Rate], vslam: Rate, vo_stat
           thermal: Optional[dict] = None, container: Optional[str] = None,
           profile: Optional[dict] = None, sensors: Optional[Dict[str, tuple]] = None,
           unmeasured: Iterable[str] = (), keeper_age: Optional[float] = None,
-          keeper_on: bool = False) -> dict:
+          keeper_on: bool = False, environment: Optional[dict] = None) -> dict:
     """The state dictionary written to the state file."""
     problems = []
     cam = {}
@@ -138,6 +140,7 @@ def build(now: float, wall: float, camera: Dict[str, Rate], vslam: Rate, vo_stat
         "map": {"hz": _r(map_rate.hz(now), 1), "age_s": _r(m_age)},
         "thermal": thermal, "container": container, "profile": profile,
         "sensors": sens, "keeper": {"age_s": _r(keeper_age)} if keeper_on else None,
+        "environment": environment,
     }
 
 

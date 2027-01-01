@@ -11,6 +11,7 @@ from pathlib import Path
 
 import yaml
 
+from . import environment as E
 from . import sensors as SN
 from . import state as S
 
@@ -23,6 +24,7 @@ def main(args=None) -> None:
     from rclpy.node import Node
     from rclpy.qos import qos_profile_sensor_data
     from realsense2_camera_msgs.msg import Metadata
+    from rclpy.serialization import deserialize_message
     from sensor_msgs.msg import Image, PointCloud2
 
     class Bridge(Node):
@@ -45,6 +47,7 @@ def main(args=None) -> None:
             self.camera = {s: S.Rate() for s in S.STREAMS}
             self.vslam, self.map = S.Rate(), S.Rate()
             self.sensors = {}
+            self.env, self.env_t = E.Environment(), 0.0
             self.vo_state = None
             self.track_ms = None
             self.pose = None
@@ -65,7 +68,17 @@ def main(args=None) -> None:
                 elif s["type"] == "depth":
                     self.create_subscription(Image, s["image"], tick, q, raw=True)
                 else:
-                    self.create_subscription(PointCloud2, s["points"], tick, q, raw=True)
+                    # kept serialized; one cloud a second is decoded for indoor / outdoor (environment.py)
+                    def on_cloud(m, r=r, lidar=s["type"] == "lidar"):
+                        now = time.monotonic()
+                        r.tick(now)
+                        if lidar and now - self.env_t >= 1.0:
+                            self.env_t = now
+                            try:
+                                self.env.update(E.cloud_xyz(deserialize_message(m, PointCloud2)), now)
+                            except Exception as exc:   # noqa: BLE001 - a bad cloud must not stop the state
+                                self.get_logger().warning(f"environment: {exc}", throttle_duration_sec=60.0)
+                    self.create_subscription(PointCloud2, s["points"], on_cloud, q, raw=True)
             self.create_subscription(VisualSlamStatus, "/visual_slam/status", self.on_status, q)
             self.create_subscription(Odometry, plan["odometry"]["topic"], self.on_odom, q)
             self.external_odo = plan["odometry"]["source"] == "external"
@@ -97,7 +110,8 @@ def main(args=None) -> None:
                             self.track_ms, self.map, stale_s=self.stale_s, mount_measured=not self.unmeasured,
                             enabled=self.enabled, thermal=S.max_temperature(),
                             container=self.container, profile=self.profile, sensors=self.sensors,
-                            unmeasured=self.unmeasured, keeper_age=self.keeper_age(), keeper_on=self.keeper_on)
+                            unmeasured=self.unmeasured, keeper_age=self.keeper_age(), keeper_on=self.keeper_on,
+                            environment=self.env.report(time.monotonic()))
             try:
                 S.write_atomic(self.path, state)
             except OSError as exc:

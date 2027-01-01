@@ -8,4 +8,4 @@ set +u
 LIVOX_WS="$PWD/third_party/livox_ws/install/setup.bash"   # scripts/build_livox.sh
 [ -f "$LIVOX_WS" ] && . "$LIVOX_WS"
 set -u
-colcon build --symlink-install "$@"
+colcon build --symlink-install --base-paths src "$@"   # third_party/ is built by build_livox.sh
