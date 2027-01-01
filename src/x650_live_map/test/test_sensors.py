@@ -100,6 +100,18 @@ def test_livox_lidar_is_started_by_the_live_map():
     assert par["xfer_format"] == 0 and par["frame_id"] == "lidar_link" and par["multi_topic"] == 0
 
 
+def test_the_lidar_imu_is_republished_in_si_units_and_its_own_frame():
+    (imu,) = SN.plan({"sensors": [dict(RS), dict(LIVOX)]})["livox_imu"]
+    assert imu["in"] == "/livox/imu" and imu["out"] == "/lidar/imu"
+    assert imu["parent"] == "lidar_link" and imu["frame"] == "lidar_imu_link"
+    assert imu["xyz"] == SN.MID360_IMU_XYZ and imu["rpy"] == [0, 0, 0] and not imu["measured"]
+    assert imu["accel_scale"] == 9.80665
+    (imu,) = SN.plan({"sensors": [dict(RS), dict(LIVOX, imu={"out": "/x/imu", "xyz": [0, 0, 0.01], "rpy": [0.01, 0, 0],
+                                                   "measured": True})]})["livox_imu"]
+    assert imu["out"] == "/x/imu" and imu["xyz"] == [0, 0, 0.01] and imu["rpy"] == [0.01, 0, 0] and imu["measured"]
+    assert SN.plan({"sensors": [dict(RS)]})["livox_imu"] == []
+
+
 @pytest.mark.parametrize("change, msg", [
     ({"driver": "velodyne"}, "driver must be livox"),
     ({"ip": ""}, "needs `ip`"),

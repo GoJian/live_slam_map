@@ -117,6 +117,15 @@ def _nodes(context):
             json.dump(SN.livox_config(s), f, indent=1)
         actions.append(Node(package="livox_ros_driver2", executable="livox_ros_driver2_node",
                             name=f"livox_{s['name']}", output="screen", parameters=[SN.livox_params(s, path)]))
+    for imu in plan["livox_imu"] if plan["livox"] else []:   # the lidar's IMU in m/s^2, in its own frame
+        actions.append(Node(package="x650_lidar_imu", executable="lidar_imu", name=imu["name"], output="screen",
+                            parameters=[{"in": imu["in"], "out": imu["out"], "frame": imu["frame"],
+                                         "accel_scale": imu["accel_scale"]}]))
+        actions.append(Node(
+            package="tf2_ros", executable="static_transform_publisher", name=f"mount_{imu['name']}",
+            arguments=["--x", str(imu["xyz"][0]), "--y", str(imu["xyz"][1]), "--z", str(imu["xyz"][2]),
+                       "--roll", str(imu["rpy"][0]), "--pitch", str(imu["rpy"][1]), "--yaw", str(imu["rpy"][2]),
+                       "--frame-id", imu["parent"], "--child-frame-id", imu["frame"]]))
     for m in plan["mounts"]:
         actions.append(Node(
             package="tf2_ros", executable="static_transform_publisher", name=m["name"],

@@ -25,6 +25,13 @@
   drone's 10.41.11.1 (wired port, NetworkManager "pixhawk-eth"). `scripts/build_livox.sh` builds the
   pinned SDK, `tools/livox_net` and livox_ros_driver2 into git-ignored `third_party/`; the live map
   starts the driver. `livox_net set` rewrites the lidar's stored network settings: only on request.
+- Lidar IMU and clock (sensor fusion F0, 2027-01-01): `x650_lidar_imu` (C++; rclpy took a third of a
+  core and dropped messages) republishes `/livox/imu` (g, frame `livox_frame` with no transform) as
+  `/lidar/imu` (m/s², frame `lidar_imu_link`, transform from `lidar_link`: config `imu:` under the lidar,
+  Mid-360 default position unverified). Keep `/livox/imu` unchanged: flight_recorder records it raw.
+  Clock: `scripts/install_ptp.sh` installs `lidar-ptp.service` (ptp4l, gPTP L2 grandmaster, software
+  timestamps, `config/lidar_ptp.cfg`); the Mid-360 ignored the default UDPv4 profile. It changes boot
+  behaviour: install only with the owner's go-ahead. Sends PTP frames only, on the lidar's port.
 - state.json `environment` (environment.py, 2027-01-01): indoor / outdoor / null from one lidar cloud a
   second (upward cover + walls at the lidar's height), held 5 s; the console's landing monitor picks
   its profile from it (null = indoor). Additive field; the cloud is decoded only once a second.

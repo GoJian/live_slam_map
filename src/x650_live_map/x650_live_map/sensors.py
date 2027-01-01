@@ -25,6 +25,11 @@ from typing import Dict, List, Optional
 TYPES = ("realsense", "depth", "lidar")
 MAX_DEPTH = 4                     # nvblox: params_.num_cameras <= kMaxNumCameras (4)
 LIVOX_POINTS = "/livox/lidar"     # livox_ros_driver2 with multi_topic 0 (one lidar)
+LIVOX_IMU = "/livox/imu"         # livox_ros_driver2: frame "livox_frame" (hard-coded, no transform), accel in g
+G = 9.80665                       # m/s^2 per g
+# The Mid-360's IMU in its point cloud frame (metres), as used by FAST-LIO's mid360 config (extrinsic_T is the
+# negative: lidar in IMU); axes parallel. Not in Livox's public docs we found, not checked on the Mid-360S.
+MID360_IMU_XYZ = [0.011, 0.02329, -0.04412]
 LIVOX_PORTS = {"cmd_data_port": 56100, "push_msg_port": 56200, "point_data_port": 56300,
                "imu_data_port": 56400, "log_data_port": 56500}   # Mid-360 / Mid-360S: fixed
 RS_KEYS = ("serial", "depth_profile", "color_profile", "enable_depth", "enable_color",
@@ -239,6 +244,16 @@ def livox_params(s: dict, config_path: str) -> dict:
             "output_data_type": 0, "frame_id": s["frame"], "user_config_path": config_path}
 
 
+def livox_imu(s: dict) -> dict:
+    """The lidar's IMU, republished by lidar_imu (m/s^2, its own frame inside the lidar): config `imu:`
+    under the lidar (`out`, `xyz`, `rpy`, `measured`); defaults are the Mid-360's."""
+    c = s.get("imu") or {}
+    return {"name": f"{s['name']}_imu", "in": LIVOX_IMU, "out": str(c.get("out", f"/{s['name']}/imu")),
+            "parent": s["frame"], "frame": f"{s['name']}_imu_link",
+            "xyz": [float(v) for v in c.get("xyz", MID360_IMU_XYZ)], "rpy": [float(v) for v in c.get("rpy", [0, 0, 0])],
+            "measured": bool(c.get("measured", False)), "accel_scale": G}
+
+
 def unmeasured(sens: List[dict]) -> List[str]:
     """Mapped sensors whose position on the drone is not measured yet."""
     return [s["name"] for s in sens if s["map"] and s.get("mount") is not None
@@ -253,4 +268,5 @@ def plan(cfg: dict) -> dict:
             "nvblox": nvblox_inputs(sens), "mounts": mounts(sens),
             "cuvslam_remaps": cuvslam_remaps(odo["stereo"]) if odo["source"] == "cuvslam" else None,
             "recorder_camera": recorder_camera(cfg, sens), "unmeasured": unmeasured(sens),
-            "livox": [s for s in sens if s.get("driver") == "livox"]}
+            "livox": [s for s in sens if s.get("driver") == "livox"],
+            "livox_imu": [livox_imu(s) for s in sens if s.get("driver") == "livox"]}

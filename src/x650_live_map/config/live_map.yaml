@@ -53,6 +53,11 @@ sensors:
     above_deg: 52.0
     min_range_m: 0.5           # the drone's own arms and propellers are within 0.4 m
     map: true
+    imu:                       # lidar_imu republishes /livox/imu (g, frame livox_frame) as /lidar/imu (m/s^2,
+      out: /lidar/imu          # frame lidar_imu_link); lidar_link -> lidar_imu_link: the Mid-360's IMU position
+      xyz: [0.011, 0.02329, -0.04412]   # (FAST-LIO's mid360 value, not in Livox's docs; axes parallel)
+      rpy: [0.0, 0.0, 0.0]
+      measured: false
     mount:                     # base_link -> lidar_link: on top, upright, facing forward; at the drone's
       measured: false          # centre (x, y = 0, owner 2026-12-31); height above base_link unmeasured
       xyz: [0.0, 0.0, 0.15]
