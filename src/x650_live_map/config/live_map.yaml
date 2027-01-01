@@ -20,8 +20,8 @@ sensors:
     map: true                  # its depth goes into the map
     mount:                     # base_link (FLU, at the flight controller) -> camera_link
       measured: true           # calibrated against the lidar 2026-12-31 (tools/calib, 5 scenes, leave-one-out
-      xyz: [0.1366, 0.0144, -0.0800]   # within 9 mm / 0.7 deg): 0.137 m ahead of, 0.173 m below the lidar's
-      rpy: [0.02149, 0.02245, -0.05915]  # origin; yaw -3.4 deg. z = lidar z (0.093, 2027-01-01) - 0.173
+      xyz: [0.1393, 0.0111, -0.0781]   # within 9 mm / 0.7 deg): in the lidar's frame xyz [0.1366, 0.0144, -0.173],
+      rpy: [0.00326, 0.00563, -0.05956]  # rpy [0.02149, 0.02245, -0.05915]; composed with the lidar's mount below
 
   - name: camera_down          # topics /camera_down/camera_down/..., frames camera_down_link, ...
     type: realsense            # the D415, facing the ground (2026-12-31; was the rear stand-in). The rear
@@ -58,12 +58,14 @@ sensors:
       xyz: [0.011, 0.02329, -0.04412]   # (FAST-LIO's mid360 value, not in Livox's docs; axes parallel)
       rpy: [0.0, 0.0, 0.0]
       measured: false
-    mount:                     # base_link -> lidar_link: on top, upright, facing forward. Position measured
-      measured: false          # (owner 2027-01-01): the lidar's base 0.047 m above the flight controller's
-      xyz: [0.0, 0.0, 0.093]   # centre, directly above it; its origin 0.046 m above its base (the D436 is
-                               # 0.127 m below the base by tape and 0.173 m below the origin by calibration;
-                               # Livox does not publish it). Tilt (rpy) still to measure: measured stays false
-      rpy: [0.0, 0.0, 0.0]
+    mount:                     # base_link -> lidar_link: on top, facing forward. Position (owner 2027-01-01):
+      measured: true           # the lidar's base 0.047 m above the flight controller's centre, directly above
+      xyz: [0.0, 0.0, 0.093]   # it; its origin 0.046 m above its base (the D436 is 0.127 m below the base by tape
+                               # and 0.173 m below the origin by calibration; Livox does not publish it).
+      rpy: [-0.0192, -0.0157, 0.0]   # Tilt (2027-01-01, concrete pad, still at 0 and 180 deg yaw): roll -1.1,
+                               # pitch -0.9 deg (left side 1.1 deg down, nose 0.9 deg up; ~/Flight_Data/calibration/
+                               # 2027-01-01_level/result.md): lidar IMU vs PX4 gave -1.2 / -0.7, the pad's plane
+                               # -1.05 / -1.1. Yaw taken as 0 (not measurable this way)
 
 # Examples of other sensors (their drivers run outside the container):
 #  - name: tof_down

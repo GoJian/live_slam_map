@@ -101,4 +101,6 @@ def test_the_livox_lidar_maps_from_its_own_subnet():
     assert lv["map"] is True and lv["ip"] == "10.41.11.100" and lv["host_ip"] == "10.41.11.1"
     assert plan["nvblox"]["params"]["use_lidar"] is True
     assert plan["nvblox"]["params"]["lidar_min_valid_range_m"] >= 0.4      # not the drone's own arms
-    assert "lidar" in plan["unmeasured"]
+    assert "lidar" not in plan["unmeasured"]                                 # measured 2027-01-01
+    m = next(x for x in cfg["sensors"] if x["name"] == "lidar")["mount"]
+    assert m["xyz"] == [0.0, 0.0, 0.093] and abs(m["rpy"][0]) < 0.05 and abs(m["rpy"][1]) < 0.05
